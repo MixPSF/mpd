@@ -186,6 +186,11 @@ const sTitle = s => (s.shift_type === 'D' ? '☀️ День' : '🌙 Ночь')
 
 // ===== Состояние =====
 let db, ch, pipes = [], sorts = [], msgs = [], cur = null, view = null, grace = null, tab = 'list', unread = 0, tick = null;
+let statLimit = null;
+const getStatPipes = () => {
+  const n = parseInt(statLimit);
+  return (n > 0 && n < pipes.length) ? pipes.slice(0, n) : pipes;
+};
 let fixTried = '', rfT = null;
 const sel = { on: false, ids: new Set(), last: null, range: false };      // режим выбора нескольких труб
 const flashes = {};                                                         // id -> {t, k}: подсветка «контроль окончен»
