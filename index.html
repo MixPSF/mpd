@@ -486,11 +486,30 @@ function editModal(id) {
 function insModal(id, pre) {
   const p = pipes.find(x => x.id === id); if (!p) return; pre = pre || {}; const s = sortOf(p.sort_id) || {};
   curKind = pre.kind !== undefined ? pre.kind : (p.kind || 'rep');
-  const pl = pre.pl !== undefined ? pre.pl : (p.plavka || s.plavka || ''), pa = pre.pa !== undefined ? pre.pa : (p.party || s.party || '');
+  
+  let pl = pre.pl !== undefined ? pre.pl : (p.plavka || s.plavka || '');
+  let pa = pre.pa !== undefined ? pre.pa : (p.party || s.party || '');
+
+  // Если вставляем повтор — пробуем подтянуть данные от оригинала по диаметру, стенке и марке
+  if (['rep', 'repm'].includes(curKind)) {
+    const match = pipes.find(x => {
+      const xs = sortOf(x.sort_id) || {};
+      return x.pipe_number === p.pipe_number && 
+             xs.diameter === s.diameter && 
+             xs.wall === s.wall && 
+             (xs.grade || '') === (s.grade || '');
+    });
+    if (match) {
+      const ms = sortOf(match.sort_id) || {};
+      pl = match.plavka || ms.plavka || pl;
+      pa = match.party || ms.party || pa;
+    }
+  }
+
   modal('<h3 class="font-bold text-center text-lg">' + (pre.msg ? esc(pre.msg) + '<br>' : '') + 'Вставить после №' + p.seq + ' (' + esc(p.pipe_number) + ')</h3>' +
-    '<p class="text-xs text-gray-500">Плавка и партия подставлены от этой трубы — измените, если они другие. Для типа «Повтор» можно вводить тот же номер, что уже есть в списке (41 → повтор 41 → ещё повтор 41). Несколько номеров: через пробел или диапазоном 5525-5528.</p>' +
+    '<p class="text-xs text-gray-500">Плавка и партия подставлены от этой трубы или из её первичного контроля. Для типа «Повтор» сохраняются геометрия и марка стали.</p>' +
     inp('i-num', 'Номер(а) трубы (обязательно)', 'autocapitalize="characters"') + `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` +
-    inp('i-pl', 'Плавка', `value="${esc(pl)}"`) + inp('i-pa', 'Партия', `value="${esc(pa)}"`) +
+    inp('i-pl', 'Плавка', `value="${esc(pl)}"`) + inp('i-pa', 'Плавка/Партия', `value="${esc(pa)}"`) +
     mb('insgo', 'Вставить', 'bg-emerald-600 text-white', `data-id="${id}"`) + mb('close', 'Готово', 'text-gray-500'));
   setTimeout(() => $('i-num').focus(), 50);
 }
@@ -535,11 +554,40 @@ document.addEventListener('change', e => {
   if (e.target.dataset.alerts) localStorage.setItem('alerts', e.target.checked ? 'on' : 'off');
   const k = e.target.dataset.col; if (k) { cols[k] = e.target.checked ? 1 : 0; localStorage.setItem('cols', JSON.stringify(cols)); }
 });
-function inheritFor(sid) {      // плавка / партия / тип — от последней трубы этого сортамента перед местом вставки
+function inheritFor(sid) {
   const s = sorts.find(x => x.id === sid) || {}, pos = parseInt($('f-s').value) || pipes.length + 1;
   const before = pipes.slice(0, Math.max(0, pos - 1)).filter(p => p.sort_id === sid), prev = before[before.length - 1];
-  $('f-xp').value = prev ? (prev.plavka || s.plavka || '') : (s.plavka || ''); $('f-xa').value = prev ? (prev.party || s.party || '') : (s.party || '');
-  curKind = prev ? (prev.kind || '') : ''; $('kinds').innerHTML = kindChips(curKind);
+  
+  // Базовые значения от текущего сортамента
+  let defPl = prev ? (prev.plavka || s.plavka || '') : (s.plavka || '');
+  let defPa = prev ? (prev.party || s.party || '') : (s.party || '');
+
+  // Проверяем выбранные номера труб на наличие в архиве/истории этой смен
+  const numInput = $('f-nums') ? $('f-nums').value.trim() : '';
+  const nums = expand(numInput);
+  
+  if (['rep', 'repm'].includes(curKind) && nums.length === 1) {
+    const targetNum = nums[0].toUpperCase();
+    // Ищем первичную трубу с таким же номером И на таком же сортаменте (диаметр + стенка + марка)
+    const match = pipes.find(p => {
+      const ps = sortOf(p.sort_id) || {};
+      return p.pipe_number === targetNum && 
+             ps.diameter === s.diameter && 
+             ps.wall === s.wall && 
+             (ps.grade || '') === (s.grade || '');
+    });
+    
+    if (match) {
+      defPl = match.plavka || (sortOf(match.sort_id) || {}).plavka || defPl;
+      defPa = match.party || (sortOf(match.sort_id) || {}).party || defPa;
+      toast(`Подтянуты плавка (${defPl}) и партия (${defPa}) от первичной №${match.seq}`);
+    }
+  }
+
+  $('f-xp').value = defPl; 
+  $('f-xa').value = defPa;
+  curKind = prev ? (prev.kind || '') : ''; 
+  $('kinds').innerHTML = kindChips(curKind);
 }
 async function sortSave() {
   const g = id => $(id).value.trim(), nums = expand(g('f-nums')), selId = g('f-sel');
