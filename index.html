@@ -49,6 +49,74 @@
   body.kb #nav { display: none !important; } #chat-wrap { position: fixed; left: 0; right: 0; top: var(--hh, 52px); bottom: var(--nh, 58px); display: flex; flex-direction: column; z-index: 5; }
   #chat-msgs { flex: 1; overflow-y: auto; width: 100%; max-width: 28rem; margin: 0 auto; }
   body.kb #chat-wrap { bottom: 0; }
+    /* Компактный режим для Split Screen / малого экрана по высоте (УЗК + МПД) */
+  @media (max-height: 550px) {
+    /* 1. Верхняя шапка открепляется и уходит вверх при скролле */
+    #hdrbar { 
+      position: relative !important; 
+      top: auto !important; 
+      padding: 4px 8px !important; 
+    }
+    #hdrbar h1 { font-size: 13px !important; }
+
+    /* 2. Компактная нижняя панель */
+    #nav button { 
+      padding-top: 2px !important; 
+      padding-bottom: 2px !important; 
+      font-size: 9px !important; 
+    }
+    #nav button div { font-size: 14px !important; }
+    body { padding-bottom: 42px !important; }
+
+    /* 3. Оптимизация общего списка труб */
+    main#app { padding: 4px !important; }
+    #v-list { space-y: 1 !important; }
+    [data-row] { 
+      padding: 2px 4px !important; 
+      margin-bottom: 2px !important;
+    }
+    [data-row] button { 
+      height: 26px !important; 
+    }
+    [data-row] span { 
+      line-height: 1 !important; 
+    }
+
+    /* 4. Кнопки МПД 1 и МПД 2 в основном списке */
+    button[data-c^="mpd"] {
+      height: 28px !important;
+    }
+    button[data-c^="mpd"] span.text-\[15px\] {
+      font-size: 13px !important;
+    }
+
+    /* 5. Автономное мини-окно МПД (#mini) */
+    #mini div.flex {
+      padding-top: 2px !important;
+      padding-bottom: 2px !important;
+    }
+    #mini button[data-c] {
+      width: 42px !important;
+      height: 32px !important;
+      font-size: 16px !important;
+    }
+    #mini .text-3xl {
+      font-size: 18px !important;
+      width: 28px !important;
+    }
+    #mini .text-lg {
+      font-size: 13px !important;
+    }
+
+    /* 6. Компактный плавающий баннер «БРАК!» */
+    #brak {
+      top: 6px !important;
+      padding: 6px 10px !important;
+      border-width: 2px !important;
+    }
+    #brak .text-5xl { font-size: 24px !important; }
+    #brak .text-xl { font-size: 15px !important; }
+  }
 </style>
 </head>
 <body class="bg-gray-100 font-sans min-h-screen">
