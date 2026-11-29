@@ -263,4 +263,323 @@ function admForce() {
   lockModal = true;
   modal('<h3 class="font-bold text-center text-lg">Смените пароль администратора</h3><p class="text-sm text-gray-600">Пароль по умолчанию небезопасен. Минимум 4 символа, не «admin».</p>' + inp('af-new', 'Новый пароль', 'type="password"') + inp('af-new2', 'Повторите пароль', 'type="password"') + mb('admfirst', 'Сохранить', 'bg-blue-600 text-white'));
 }
-function wsModal() { modal('<h3 class="font-bold text-center text-lg">Пароль цеха</h3><p class="text-sm text-gray-600">Его б
+function wsModal() { modal('<h3 class="font-bold text-center text-lg">Пароль цеха</h3><p class="text-sm text-gray-600">Его будут вводить сотрудники при первом входе на телефоне. Минимум 4 символа.</p>' + inp('a-ws', 'Новый пароль цеха', 'type="password"') + mb('admws', 'Сохранить', 'bg-blue-600 text-white') + mb('close', 'Отмена', 'text-gray-500')); }
+async function admRpc(fn, args) {
+  const { data, error } = await db.rpc(fn, Object.assign({ p_token: ses.adm }, args));
+  if (error) { toast(error.message); return false; }
+  if (!data) { toast('Не удалось. Сессия администратора могла устареть — войдите заново'); return false; }
+  return true;
+}
+let hb = null;
+async function heartbeat() {
+  if (!ses.uid || ses.uid === ADMIN_UID || !db) return;
+  const { data, error } = await db.rpc('touch_session', { p_id: ses.uid, p_sid: SID });
+  if (!error && data === false) { toast('Вход выполнен на другом устройстве — вы вышли из учётной записи'); logout(true); }
+}
+function logout(kicked) {
+  if (!kicked && ses.uid && ses.uid !== ADMIN_UID && db) db.rpc('release_session', { p_id: ses.uid, p_sid: SID });
+  pushUnsave(); ses = { ws: true }; saveS(); stopRT(); closeM(); toUsers();
+}
+
+// ===== Вход в приложение =====
+async function enter() {
+  if (ses.uid && ses.uid !== ADMIN_UID) {
+    const { data: rs } = await db.rpc('resume_session', { p_id: ses.uid, p_sid: SID });
+    if (rs === 'busy') { toast('Эта учётная запись открыта на другом устройстве'); return logout(true); }
+    if (rs === 'gone') { toast('Учётная запись удалена'); return logout(true); }
+  }
+  $('start').classList.add('hidden'); $('app').classList.remove('hidden'); $('nav').classList.remove('hidden'); $('online').classList.remove('hidden');
+  $('hdr').textContent = `${ses.avatar} ${ses.name} · ${RN[ses.role]}`; $('miniBtn').classList.toggle('hidden', ses.role !== 'mpd' || !FEATURES.mini);
+  tab = 'list'; unread = 0; startRT(); clearInterval(hb); hb = setInterval(heartbeat, 30000); if (localStorage.getItem('pushOn') === '1') pushSync();
+  try { const sn = JSON.parse(localStorage.getItem('snap') || 'null'), ms = JSON.parse(localStorage.getItem('msnap') || '[]');
+    if (sn && sn.view && live(sn.view.shift_date, sn.view.shift_type)) { cur = sn.cur; view = sn.view; grace = sn.grace; pipes = sn.pipes; sorts = sn.sorts; msgs = ms; setTab(tab); } } catch (e) {}   // мгновенный показ из кэша
+  await loadShift(); loadMsgs(); gamesLoad(); setTab(tab);
+  const qp = new URLSearchParams(location.search);      // ярлыки на иконке: ?mini=1, ?tab=stat, ?tab=chat
+  if (FEATURES.mini && qp.get('mini') === '1' && role() === 'mpd') setMini(true); else { const tp = qp.get('tab'); if (tp && tabsDef().some(t => t[0] === tp)) setTab(tp); }
+  clearInterval(tick); tick = setInterval(rollover, 30000);
+  clearInterval(tick2); tick2 = setInterval(() => { if (ses.uid && view && !touching && !Object.keys(q).length && ['list', 'stat', 'sort'].includes(tab)) fetchAll(); }, 60000);
+}
+async function loadShift() {
+  const { data, error } = await db.rpc('current_shift');
+  if (error) { setStatus('Ошибка', 'bg-red-600'); return showErr(error.message); }
+  cur = Array.isArray(data) ? data[0] : data;
+  const { data: rs } = await db.from('shifts').select('*').order('shift_date', { ascending: false }).order('shift_type', { ascending: false }).limit(3);
+  grace = (rs || []).find(s => s.id !== cur.id && live(s.shift_date, s.shift_type)) || null;
+  if (!view || (view.id !== cur.id && !(grace && view.id === grace.id))) view = cur;
+  await fetchAll();
+}
+function rollover() {
+  applyTheme(); if (!cur) return; const k = curKey();
+  if (cur.shift_date !== k.date || cur.shift_type !== k.type) { view = null; loadShift().then(() => { render(); toast('Новая смена: ' + sTitle(cur)); }); }
+  else if (view && view.id !== cur.id && !live(view.shift_date, view.shift_type)) { view = cur; fetchAll(); }
+}
+
+// ===== Данные и реальное время =====
+async function fetchAll() {
+  const id = view.id;
+  const [a, b] = await Promise.all([
+    db.from('sortaments').select('*').eq('shift_id', id).order('created_at'),
+    db.from('pipes').select('*').eq('shift_id', id).order('seq').order('created_at')]);
+  const er = a.error || b.error;
+  if (er) { setStatus('Ошибка загрузки', 'bg-red-600'); return showErr((er.code || '') + ' ' + er.message); }
+  showErr(''); sorts = a.data; pipes = b.data;
+  const gap = pipes.some((p, i) => p.seq !== i + 1), key = id + ':' + pipes.length;
+  pipes.forEach((p, i) => { p.dbseq = p.seq; p.seq = i + 1; });                       // показываем 1, 2, 3 … подряд
+  if (gap && fixTried !== key) { fixTried = key; db.rpc('renumber_shift', { p_shift: id }); }   // и выравниваем в базе
+  render();
+  try { localStorage.setItem('snap', JSON.stringify({ cur, view, grace, pipes, sorts })); } catch (e) {}
+}
+async function loadMsgs() {
+  const { data } = await db.from('messages').select('*').order('created_at', { ascending: false }).limit(100);
+  msgs = (data || []).reverse(); if (tab === 'chat') rChat();
+  try { localStorage.setItem('msnap', JSON.stringify(msgs.slice(-40))); } catch (e) {}
+}
+function startRT() {
+  stopRT();
+  const up = (arr, row) => { const i = arr.findIndex(x => x.id === row.id); i >= 0 ? arr[i] = row : arr.push(row); };
+  ch = db.channel('mpd_ch', { config: { presence: { key: ses.uid } } })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'pipes' }, p => {
+      if (!view) return;
+      if (p.eventType === 'DELETE') { pipes = pipes.filter(x => x.id !== p.old.id); return refetchSoon(); }
+      if (p.new.shift_id !== view.id) return;
+      const id = p.new.id, cur = pipes.find(x => x.id === id);
+      if (cur && role() === 'mpd' && !isBad(cur) && isBad(p.new)) brakNotice(cur.seq, p.new.pipe_number, p.new.id);
+      if (cur && uzkish() && cur.mpd2_val === '-' && p.new.mpd2_val !== '-') { flashes[id] = { t: Date.now(), k: (p.new.uzk_def !== 'N' || p.new.uzk_minus != null) ? 'flashbad' : 'flashok' }; buzz(25); }
+      if (!cur || p.new.seq !== cur.dbseq) return refetchSoon();                          // вставка / удаление / смена порядка
+      if (q[id] || Date.now() - (lastEdit[id] || 0) < 2500) { ['mpd1_val', 'mpd1_by', 'mpd1_at', 'mpd2_val', 'mpd2_by', 'mpd2_at'].forEach(k => cur[k] = p.new[k]); updRow(id, true); return; }   // эхо наших правок не трогаем
+      const keep = cur.seq; Object.assign(cur, p.new, { seq: keep }); updRow(id, true);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'sortaments' }, p => {
+      if (!view) return;
+      if (p.eventType === 'DELETE') { sorts = sorts.filter(x => x.id !== p.old.id); pipes = pipes.filter(x => x.sort_id !== p.old.id); }
+      else if (p.new.shift_id === view.id) up(sorts, p.new);
+      render();
+    })
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => {
+      if (msgs.some(m => m.id === p.new.id)) return; msgs.push(p.new);
+      if (tab === 'chat') rChat(); else if (p.new.user_id !== ses.uid) { unread++; navUpd(); buzz(30); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, gameEvt)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'absences' }, p => {
+      const r = p.eventType === 'DELETE' ? p.old : p.new; cal.abs = cal.abs.filter(a => !(a.user_id === r.user_id && a.day === r.day));
+      if (p.eventType !== 'DELETE') cal.abs.push(p.new); if (tab === 'cal' && !paint) rCal(true);
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'day_notes' }, () => { cal.fresh = false; if (tab === 'cal' && !paint) calLoad(); })
+    .on('broadcast', { event: 'banner' }, m => onBanner(m.payload))
+    .on('presence', { event: 'sync' }, () => { const n = Object.keys(ch.presenceState()).length; $('online').textContent = '👥 ' + n; if (tab === 'games' && !openG) rGames(); })
+    .subscribe(async s => {
+      if (s === 'SUBSCRIBED') { setStatus('Онлайн', 'bg-emerald-600'); await ch.track({ uid: ses.uid, name: ses.name, avatar: ses.avatar, role: ses.role }); if (view) fetchAll(); }
+      else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) setStatus('Нет связи', 'bg-red-600');
+    });
+}
+function refetchSoon() { clearTimeout(rfT); rfT = setTimeout(() => { if (view && (touching || Object.keys(q).length)) refetchSoon(); else if (view) fetchAll(); }, 450); }
+function stopRT() { if (ch) { db.removeChannel(ch); ch = null; } clearInterval(tick); clearInterval(tick2); clearInterval(hb); }
+function onlineModal() {
+  const ps = Object.values(ch ? ch.presenceState() : {}).map(a => a[0]).filter(Boolean);
+  modal('<h3 class="font-bold text-center text-lg">Сейчас онлайн: ' + ps.length + '</h3>' + ps.map(u => `<div class="py-2 border-b">${esc(u.avatar)} <b>${esc(u.name)}</b> · ${RN[u.role] || ''}</div>`).join('') + mb('close', 'Закрыть', 'bg-slate-800 text-white'));
+}
+function patch(id, obj, local, now) {
+  const p = pipes.find(x => x.id === id); if (!p) return;
+  const e = q[id] || (q[id] = { obj: {}, old: {}, t: null });
+  Object.keys(obj).concat(Object.keys(local || {})).forEach(k => { if (!(k in e.old)) e.old[k] = p[k]; });
+  Object.assign(e.obj, obj); Object.assign(p, obj, local); lastEdit[id] = Date.now();
+  updRow(id); clearTimeout(e.t); e.t = setTimeout(() => flush(id), now ? 0 : 300);     // несколько быстрых нажатий уходят одним запросом
+}
+async function flush(id) {
+  const e = q[id]; if (!e) return; clearTimeout(e.t); delete q[id];
+  const { error } = await db.from('pipes').update(e.obj).eq('id', id); lastEdit[id] = Date.now();
+  if (error) { const p = pipes.find(x => x.id === id); if (p) { Object.assign(p, e.old); updRow(id); } toast('Не сохранилось: ' + error.message); buzz([100, 50, 100]); } else if (uzkish()) brakCheck(id, e);
+}
+const mini = { on: false, auto: false };
+function rMini() {          // компактное окно МПД: 4 последние добавленные трубы + две кнопки МПД
+  const last = pipes.slice().sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 4);
+  const btn = (p, n) => { const v = p['mpd' + n + '_val'], cls = v === 'N' ? 'bg-white text-green-700' : v === '-' ? 'bg-white/30 text-white' : (MC[v] || 'bg-white text-slate-800') + ' border-2 border-white';
+    return `<button data-id="${p.id}" data-c="mpd${n}" class="w-14 h-11 rounded-lg ${cls} font-black text-xl leading-none active:scale-95">${esc(v)}<span class="block text-[9px] font-normal opacity-70">${n}</span></button>`; };
+  $('mini').innerHTML = `<div class="flex items-center justify-between bg-slate-800 text-white px-2 py-1 text-xs"><span>МПД · последние трубы</span><button data-act="mini" class="px-2 text-base" title="Развернуть">⤢</button></div>` +
+    (last.map(p => `<div class="flex items-center gap-2 px-2 py-1 text-white ${isBad(p) ? 'bg-red-600' : 'bg-green-600'}"><span class="text-3xl font-black w-12 text-right leading-none">${p.seq}</span><span class="text-lg font-bold flex-1 truncate leading-none">${esc(p.pipe_number)}</span>${btn(p, 1)}${btn(p, 2)}</div>`).join('') || '<p class="text-center text-gray-400 py-6 text-sm">Труб пока нет</p>');
+}
+function setMini(on, auto) {
+  mini.on = on; mini.auto = !!auto && on; document.body.classList.toggle('mini', on); $('mini').classList.toggle('hidden', !on);
+  if (on) rMini(); else render(true);
+}
+$('mini').addEventListener('click', e => {
+  const b = e.target.closest('button[data-id]'); if (!b) return; const p = pipes.find(x => x.id === b.dataset.id), c = b.dataset.c; if (!p || !can(c)) return;
+  buzz(20); const i = CY.indexOf(p[c + '_val']); setMpd(p.id, c, i >= 4 ? 'N' : CY[i + 1]);
+});
+window.addEventListener('resize', () => {        // маленькое «плавающее» окно Android -> мини-режим автоматически
+  if (!FEATURES.mini || role() !== 'mpd' || !ses.uid) return; const small = window.innerHeight < 460 || window.innerWidth < 300;
+  if (small && !mini.on) setMini(true, true); else if (!small && mini.on && mini.auto) setMini(false);
+});
+const isBad = p => p.uzk_def !== 'N' || p.uzk_minus != null;
+function brakCheck(id, e) {          // УЗК отметил брак (был годной) -> push всем МПД
+  const p = pipes.find(x => x.id === id); if (!p) return;
+  const was = ('uzk_def' in e.old ? e.old.uzk_def : p.uzk_def) !== 'N' || ('uzk_minus' in e.old ? e.old.uzk_minus : p.uzk_minus) != null;
+  if (isBad(p) && !was) sendPush(['mpd'], '🔴 БРАК!', `№${p.seq} · труба ${p.pipe_number}`, { tag: 'brak-' + p.id });
+}
+const flushAll = () => Object.keys(q).forEach(flush);
+const setMpd = (id, c, v) => patch(id, { [c + '_val']: v, [c + '_by']: ses.name }, { [c + '_at']: v === '-' ? null : new Date().toISOString() });
+const setUzk = (id, o) => patch(id, Object.assign({ uzk_by: ses.name }, o), { uzk_at: new Date().toISOString() });
+const sortOf = id => sorts.find(s => s.id === id);
+
+// ===== Вкладки =====
+function tabsDef() {
+  const r = role(), t = [['list', '📋', 'Список']];
+  if (uzkish() && !viewOnly()) t.push(['sort', '➕', 'Сортамент']);
+  t.push(['stat', '📊', 'Отчёт']);
+  if (uzkish()) t.push(['arch', '🗄', 'Архив']);
+  if (FEATURES.cal) t.push(['cal', '🏖', 'Отпуска']);
+  if (r === 'uzk' || r === 'admin') t.push(['ban', '📣', 'Баннеры']);
+  if (r !== 'mpd' && r !== 'uzk') t.push(['games', '🎮', 'Игры']);
+  t.push(['chat', '💬', 'Чат'], ['set', '⚙️', 'Опции']);
+  if (r === 'admin') t.push(['admin', '🛡', 'Админ']);
+  return t;
+}
+function navUpd() {
+  $('nav').innerHTML = tabsDef().map(([k, i, n]) => `<button data-tab="${k}" class="py-2 flex-1 min-w-[58px] relative ${k === tab ? 'bg-blue-600 font-bold' : ''}"><div class="text-lg leading-none">${i}</div>${n}${k === 'chat' && unread ? `<span class="absolute top-0 right-2 bg-red-600 rounded-full px-1 text-[10px]">${unread}</span>` : ''}</button>`).join('');
+}
+function setTab(t) {
+  tab = t; if (t === 'chat') unread = 0;
+  ['list', 'sort', 'stat', 'arch', 'cal', 'games', 'ban', 'chat', 'set', 'admin'].forEach(x => $('v-' + x).classList.toggle('hidden', x !== t));
+  sel.on = false; sel.ids.clear(); selBar(); $('jump').classList.add('hidden');
+  navUpd(); layoutVars(); applyLook(); if (t === 'games') gamesLoad(); render(true);
+}
+function render(force) {
+  if (!view) return;
+  if (mini.on) return rMini();
+  if (touching && !force) { needR = true; return; }          // не перерисовываем список под пальцем
+  if (['arch', 'chat', 'cal', 'games'].includes(tab) && !force) return;
+  ({ list: rList, sort: rSort, stat: rStat, arch: rArch, chat: rChat, set: rSet, admin: rAdmin, cal: rCal, games: rGames, ban: rBan })[tab]();
+}
+function shiftBar() {
+  const b = (s, l) => `<button data-act="vs" data-id="${s.id}" class="flex-1 py-2 rounded text-sm ${view.id === s.id ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200'}">${l}</button>`;
+  return `<div class="text-xs font-semibold text-slate-600 px-1">${sTitle(view)}</div>` + (grace ? `<div class="flex gap-1">${b(cur, 'Текущая')}${b(grace, 'Прошлая (доработка)')}</div>` : '');
+}
+
+// ===== Список =====
+const isOtk = () => role() === 'otk';
+const uLab = p => isOtk() ? (p.uzk_def === 'N' ? 'N' : RA) : p.uzk_def;
+const mnLab = p => p.uzk_minus == null ? 'N' : (isOtk() ? 'S-' : p.uzk_minus);
+const mLab = v => isOtk() ? (v === 'ЗАК' ? OBR : (v === H || v === V) ? RA : v) : v;
+function cell(p, c, label, val, cls, fixed) {
+  return `<button data-id="${p.id}" data-c="${c}" class="${fixed ? 'w-16 flex-none' : 'flex-1 min-w-0'} h-8 rounded-md flex flex-col items-center justify-center ${cls} ${can(c) ? 'active:scale-95' : (viewOnly() ? '' : 'opacity-60')}"><span class="text-[9px] opacity-80 font-normal leading-none">${label}</span><span class="font-black text-[15px] leading-tight">${esc(val)}</span></button>`;
+}
+const tags = (p, mo) => (p.kind === 'rep' ? '<span class="text-[10px] px-1 rounded bg-sky-100 text-sky-700 font-bold">' + (mo ? 'П' : 'повтор') + '</span>' : p.kind === 'repm' ? '<span class="text-[10px] px-1 rounded bg-amber-100 text-amber-700 font-bold">' + (mo ? 'П' : 'повтор МПД') + '</span>' : p.kind === 'probe' && !mo ? '<span class="text-[10px] px-1 rounded bg-purple-100 text-purple-700 font-bold">проба</span>' : '')
+  + (!mo && (p.plavka || p.party) ? `<span class="text-[10px] text-gray-500 truncate max-w-[40%]">${p.plavka ? 'пл.' + esc(p.plavka) : ''} ${p.party ? 'п.' + esc(p.party) : ''}</span>` : '');
+function jumpVis() {       // стрелка вниз: только в списке, когда он длинный и мы не у самого низа
+  const j = $('jump'), near = window.innerHeight + window.scrollY >= document.body.scrollHeight - 160;
+  j.classList.toggle('hidden', !(tab === 'list' && pipes.length >= 8 && !near)); j.style.bottom = `calc(var(--nh,58px) + ${sel.on ? 64 : 14}px)`;
+}
+window.addEventListener('scroll', () => { if (tab === 'list') jumpVis(); }, { passive: true });
+function selBar() {
+  jumpVis();
+  const b = $('selbar'); if (!sel.on) { b.classList.add('hidden'); return; } b.classList.remove('hidden');
+  b.innerHTML = `<span class="font-bold">Выбрано ${sel.ids.size}</span><button data-act="selrange" class="px-2 py-1 rounded ${sel.range ? 'bg-blue-600' : 'bg-slate-600'}">Диапазон</button><button data-act="selbelow" class="px-2 py-1 rounded bg-slate-600">Все ниже</button><span class="flex-1"></span><button data-act="seldel" class="px-3 py-2 rounded-lg bg-red-600 font-bold">🗑 Удалить</button><button data-act="selcancel" class="px-2 py-2">✕</button>`;
+}
+function selToggle(id) {
+  const i = pipes.findIndex(x => x.id === id), j = sel.last ? pipes.findIndex(x => x.id === sel.last) : -1;
+  if (sel.range && j >= 0) { const [a, b] = i < j ? [i, j] : [j, i]; for (let k = a; k <= b; k++) sel.ids.add(pipes[k].id); }
+  else if (sel.ids.has(id)) sel.ids.delete(id); else sel.ids.add(id);
+  sel.last = id; selBar(); rList();
+}
+function rowHTML(p) {
+  const so0 = sortOf(p.sort_id), cn = so0 && so0.special === 'cut' ? cutsOf(p) : 0, bad = p.uzk_def !== 'N' || p.uzk_minus != null || cn > 0, mo = role() === 'mpd';   // МПД: тип отсорта не показываем, строка просто подсвечена
+  let b = '';
+  if (!mo && cols.uzk) b += cell(p, 'uzk', 'УЗК', uLab(p), p.uzk_def === 'N' ? MC.N : MC[RA]);
+  if (!mo && cols.minus) b += cell(p, 'minus', 'Минус', mnLab(p), p.uzk_minus == null ? MC.N : 'bg-amber-500 text-white');
+  if (cols.mpd) b += ['1', '2'].map(n => { const v = mLab(p['mpd' + n + '_val']); return cell(p, 'mpd' + n, 'МПД ' + n, v, MC[v] || MC['-'], mo); }).join('');
+  if (cols.curve) { const so = sortOf(p.sort_id); if (!(so && so.special === 'cut')) b += cell(p, 'curve', 'Кривая', p.curved ? 'К' : '—', p.curved ? 'bg-fuchsia-700 text-white' : 'bg-gray-200 text-gray-600'); }
+  const chk = sel.on ? `<span class="text-lg leading-none">${sel.ids.has(p.id) ? '☑' : '☐'}</span>` : '';
+  const num = chk + `<span class="w-8 text-right text-xs font-bold text-slate-400">${p.seq}</span><span class="font-black text-base leading-5 text-slate-800 tracking-wide ${mo ? 'flex-none' : 'flex-1 break-all'}">${esc(p.pipe_number)}</span>${tags(p, mo)}${cn && !mo ? '<span class="text-[10px] px-1 rounded bg-fuchsia-100 text-fuchsia-700 font-bold">подрез' + (cn > 1 ? '×2' : '') + '</span>' : ''}${mo && bad ? '<span class="text-[10px] font-bold text-red-600 px-1">брак</span>' : ''}${mo ? '<span class="flex-1"></span>' : ''}`;
+  const at = `data-row="${p.id}" class="p-1 rounded-lg shadow-sm border ${bad ? 'bg-red-200 border-red-400 bad-row' : 'bg-white border-gray-200'}${sel.ids.has(p.id) ? ' ring-2 ring-blue-500' : ''}" ${flashStyle(p)}`;
+  return mo ? `<div ${at}><div class="flex items-center gap-1">${num}${b}</div></div>`
+    : `<div ${at}><div data-edit="${p.id}" class="flex items-center gap-1.5 py-1 mb-0.5">${num}</div>${b ? `<div class="flex gap-1">${b}</div>` : ''}</div>`;
+}
+function rList() {
+  const uzkSw = role() === 'uzk' ? `<div class="flex gap-1">${[['input', '✏️ 1-й оператор (ввод)'], ['view', '👁 2-й оператор (просмотр)']].map(([k, n]) => `<button data-act="uzkmode" data-v="${k}" class="flex-1 py-2 rounded-lg text-sm ${(viewOnly() ? 'view' : 'input') === k ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200'}">${n}</button>`).join('')}</div>` : '';
+  let last = null, h = shiftBar() + uzkSw + (uzkish() && !viewOnly() && !sel.on && pipes.length ? '<div class="flex justify-end"><button data-act="seltoggle" class="px-3 py-1 rounded-lg bg-gray-200 text-sm">☑ Выбрать несколько</button></div>' : '');
+  if (!pipes.length) h += '<p class="text-center text-gray-400 py-8">Список пуст' + (uzkish() ? '. Добавьте трубы во вкладке «Сортамент».' : '.') + '</p>';
+  pipes.forEach(p => {
+    if (p.sort_id !== last) {
+      last = p.sort_id; const s = sortOf(p.sort_id);
+      if (s) h += `<div class="text-xs text-slate-500 font-semibold px-1 pt-2">${esc(s.diameter)} x ${esc(s.wall)} ${esc(s.grade)}${s.plavka ? ' · пл. ' + esc(s.plavka) : ''}${s.party ? ' · парт. ' + esc(s.party) : ''}</div>`;
+    }
+    h += rowHTML(p);
+  });
+  if (uzkish() && !viewOnly() && pipes.length && !sel.on) h += '<button data-act="addend" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold">➕ Добавить трубы в конец списка</button>';
+  $('v-list').innerHTML = h; jumpVis();
+}
+function updRow(id, rt) {                                     // перерисовать только одну строку
+  if (mini.on) return rMini();
+  const p = pipes.find(x => x.id === id);
+  if (tab !== 'list' || !p) return render();
+  if (rt && touching) { needR = true; return; }
+  const el = document.querySelector(`[data-row="${id}"]`);
+  if (!el) return render(); el.outerHTML = rowHTML(p);
+}
+let pt = null, lf = false, tsafe = null; const lst = $('v-list');
+const endTouch = () => { clearTimeout(pt); clearTimeout(tsafe); setTimeout(() => { touching = false; if (needR) { needR = false; render(true); } }, 150); };
+lst.addEventListener('pointerdown', e => {
+  touching = true; clearTimeout(tsafe); tsafe = setTimeout(endTouch, 4000);
+  const b = e.target.closest('button[data-id]'); if (!b || sel.on) return; lf = false;
+  pt = setTimeout(() => { lf = true; buzz(40); mpdModal(b.dataset.id, b.dataset.c); }, 600);
+});
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => lst.addEventListener(ev, endTouch));
+lst.addEventListener('click', e => {
+  if (sel.on) { const r = e.target.closest('[data-row]'); if (r) selToggle(r.dataset.row); return; }
+  const n = e.target.closest('[data-edit]'); if (n) { if (uzkish() && !viewOnly()) editModal(n.dataset.edit); return; }
+  const b = e.target.closest('button[data-id]'); if (!b || lf) return;
+  const { id, c } = b.dataset, p = pipes.find(x => x.id === id); if (!p || !can(c)) return; buzz(20);
+  if (c === 'mpd1' || c === 'mpd2') { const i = CY.indexOf(p[c + '_val']); setMpd(id, c, i >= 4 ? 'N' : CY[i + 1]); }
+  else if (c === 'uzk') uzkModal(id); else if (c === 'minus') minusModal(id); else if (c === 'curve') patch(id, { curved: !p.curved }); else if (c === 'cut') patch(id, { cuts: ((p.cuts || 0) + 1) % 3 });
+});
+function mpdModal(id, c) {
+  if (!(c === 'mpd1' || c === 'mpd2') || !can(c)) return;
+  const nm = { N: 'N — Годная', [H]: H + ' — Наружный', [V]: V + ' — Внутренний', 'ЗАК': 'ЗАК — Закалочная', '-': 'Сбросить (-)' };
+  modal('<h3 class="font-bold text-center text-lg">МПД ' + c.slice(3) + '</h3>' + CY.map(v => mb('mpdset', nm[v], MC[v], `data-id="${id}" data-c="${c}" data-v="${v}"`)).join('') + mb('close', 'Отмена', 'text-gray-500'));
+}
+function uzkModal(id) {
+  const p = pipes.find(x => x.id === id); if (!p) return; const cur = p.uzk_def === 'N' ? '' : p.uzk_def;
+  modal('<h3 class="font-bold text-center text-lg">Отсорт УЗК · №' + p.seq + '</h3><div class="grid grid-cols-3 gap-2">' +
+    L.map(l => mb('uzkt', l, cur.includes(l) ? 'bg-red-600 text-white' : 'bg-gray-200 text-gray-700', `data-id="${id}" data-l="${l}"`)).join('') + '</div>' +
+    mb('uzkset', 'N — годная', MC.N, `data-id="${id}"`) + mb('close', 'Готово', 'bg-slate-800 text-white'));
+}
+function minusModal(id) {
+  const p = pipes.find(x => x.id === id); if (!p) return;
+  modal('<h3 class="font-bold text-center text-lg">Минус · фактическая стенка</h3>' + `<input id="m-val" type="number" step="0.01" inputmode="decimal" value="${p.uzk_minus == null ? '' : p.uzk_minus}" class="w-full border-2 p-3 rounded-lg text-2xl font-bold text-center">` +
+    mb('minsave', 'Сохранить', 'bg-amber-500 text-white', `data-id="${id}"`) + mb('minreset', 'N (сброс)', MC.N, `data-id="${id}"`) + mb('close', 'Отмена', 'text-gray-500'));
+}
+let curKind = '';
+const kindChips = cur => [['', 'Обычная'], ['rep', 'Повтор'], ['probe', 'Проба'], ['repm', 'Повтор МПД']].map(([k, n]) => `<button data-act="kind" data-k="${k}" class="flex-1 py-2 rounded-lg text-sm ${cur === k ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200'}">${n}</button>`).join('');
+function editModal(id) {
+  const p = pipes.find(x => x.id === id); if (!p) return; curKind = p.kind || ''; const s = sortOf(p.sort_id) || {};
+  modal('<h3 class="font-bold text-center text-lg">Труба №' + p.seq + '</h3>' + `<input id="e-num" value="${esc(p.pipe_number)}" class="w-full border-2 p-3 rounded-lg text-xl font-bold uppercase">` +
+    `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` + inp('e-pl', 'Плавка (по умолчанию: ' + (s.plavka || '—') + ')', `value="${esc(p.plavka || '')}"`) + inp('e-pa', 'Партия (по умолчанию: ' + (s.party || '—') + ')', `value="${esc(p.party || '')}"`) +
+    mb('esave', 'Сохранить', 'bg-blue-600 text-white', `data-id="${id}"`) + mb('insform', '➕ Вставить трубу после этой', 'bg-emerald-600 text-white', `data-id="${id}"`) + mb('edel', 'Удалить трубу', 'bg-red-100 text-red-700', `data-id="${id}"`) + mb('close', 'Отмена', 'text-gray-500'));
+}
+function insModal(id, pre) {
+  const p = pipes.find(x => x.id === id); if (!p) return; pre = pre || {}; const s = sortOf(p.sort_id) || {};
+  curKind = pre.kind !== undefined ? pre.kind : (p.kind || 'rep');
+  
+  let pl = pre.pl !== undefined ? pre.pl : (p.plavka || s.plavka || '');
+  let pa = pre.pa !== undefined ? pre.pa : (p.party || s.party || '');
+
+  // Если вставляем повтор — пробуем подтянуть данные от оригинала по диаметру, стенке и марке
+  if (['rep', 'repm'].includes(curKind)) {
+    const match = pipes.find(x => {
+      const xs = sortOf(x.sort_id) || {};
+      return x.pipe_number === p.pipe_number && 
+             xs.diameter === s.diameter && 
+             xs.wall === s.wall && 
+             (xs.grade || '') === (s.grade || '');
+    });
+    if (match) {
+      const ms = sortOf(match.sort_id) || {};
+      pl = match.plavka || ms.plavka || pl;
+      pa = match.party || ms.party || pa;
+    }
+  }
+
+  modal('<h3 class="font-bold text-center text-lg">' + (pre.msg ? esc(pre.msg) + '<br>' : '') + 'Вставить после №' + p.seq + ' (' + esc(p.pipe_number) + ')</h3>' +
+    '<p class="text-xs text-gray-500">Плавка и партия подставлены от этой трубы или из её первичного контроля. Для типа «Повтор» сохраняются геометрия и марка стали.</p>' +
+    inp('i-num', 'Номер(а) трубы (обязательно)', 'autocapitalize="characters"') + `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` +
+    inp('i-pl', 'Плавка', `value="${esc(pl)}"`) +
