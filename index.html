@@ -625,7 +625,11 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'f-sel') { const v = e.target.value; $('f-new').style.display = v ? 'none' : 'block'; $('f-ex').style.display = v ? 'block' : 'none'; if (v) inheritFor(v); }
-  if (e.target.id === 'stat-limit') { const val = parseInt(e.target.value); statLimit = (val > 0 && val <= pipes.length) ? val : null; if (tab === 'stat') rStat(); }
+  if (e.target.id === 'stat-limit') {
+    const val = parseInt(e.target.value);
+    statLimit = (val > 0 && val <= pipes.length) ? val : null;
+    if (tab === 'stat') rStat();
+  }
   if (e.target.dataset.alerts) localStorage.setItem('alerts', e.target.checked ? 'on' : 'off');
   const k = e.target.dataset.col; if (k) { cols[k] = e.target.checked ? 1 : 0; localStorage.setItem('cols', JSON.stringify(cols)); }
 });
@@ -811,6 +815,26 @@ function rStat() {
   $('v-stat').innerHTML = shiftBar() + ctrl + (pipes.length ? '<div id="rep-imgs" class="space-y-3"></div>' + mb('shareimg', '📷 Отправить картинку (как в Excel)', 'bg-blue-600 text-white') +
     `<pre class="bg-white rounded-xl p-4 shadow-sm whitespace-pre-wrap font-sans text-sm" style="user-select:text">${esc(reportText(activePipes))}</pre>` + mb('share', 'Поделиться текстом', 'bg-gray-300 text-gray-800') + mb('copy', 'Копировать текст', 'bg-gray-300 text-gray-800') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
   if (!pipes.length) return;
+
+  const cap = `Отчёт · смена ${letter(view.shift_date, view.shift_type)} · ${sDate(view)} ${view.shift_type === 'D' ? 'день' : 'ночь'}`;
+  const box = $('rep-imgs');
+
+  uzkBlocks(activePipes, p => sortOf(p.sort_id)).forEach(b => drawBlock(b, cap).then(bl => {
+    if (!box || !box.isConnected) return; // Если контейнер уже заменился новым отчётом, игнорируем старый процесс рисования
+    const i = document.createElement('img');
+    i.src = URL.createObjectURL(bl);
+    i.className = 'w-full rounded-lg shadow';
+    box.appendChild(i);
+  }));
+}
+
+  const activePipes = getStatPipes();
+  const limitVal = statLimit !== null ? statLimit : pipes.length;
+  const ctrl = pipes.length ? `<div class="bg-white rounded-xl p-3 shadow-sm flex items-center justify-between gap-2"><span class="text-sm font-semibold text-slate-700">Труб в отчёте УЗК:</span><div class="flex items-center gap-1.5"><input id="stat-limit" type="number" min="1" max="${pipes.length}" value="${limitVal}" class="w-20 border-2 p-1.5 rounded-lg text-center font-bold text-base"><span class="text-xs text-gray-500">из ${pipes.length}</span>${statLimit !== null && statLimit < pipes.length ? `<button data-act="resetlimit" class="px-2 py-1 text-xs bg-gray-200 rounded">сброс</button>` : ''}</div></div>` : '';
+
+  $('v-stat').innerHTML = shiftBar() + ctrl + (pipes.length ? '<div id="rep-imgs" class="space-y-3"></div>' + mb('shareimg', '📷 Отправить картинку (как в Excel)', 'bg-blue-600 text-white') +
+    `<pre class="bg-white rounded-xl p-4 shadow-sm whitespace-pre-wrap font-sans text-sm" style="user-select:text">${esc(reportText(activePipes))}</pre>` + mb('share', 'Поделиться текстом', 'bg-gray-300 text-gray-800') + mb('copy', 'Копировать текст', 'bg-gray-300 text-gray-800') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
+  if (!pipes.length) return;
   const cap = `Отчёт · смена ${letter(view.shift_date, view.shift_type)} · ${sDate(view)} ${view.shift_type === 'D' ? 'день' : 'ночь'}`;
   uzkBlocks(activePipes, p => sortOf(p.sort_id)).forEach(b => drawBlock(b, cap).then(bl => { const i = document.createElement('img'); i.src = URL.createObjectURL(bl); i.className = 'w-full rounded-lg shadow'; const box = $('rep-imgs'); if (box) box.appendChild(i); }));
 }
@@ -862,19 +886,7 @@ function rArchDet(v) {
       <div>УЗК: <b>${esc(uLab(p))}</b>${p.uzk_minus != null ? ' · <b>' + esc(isOtk() ? 'S-' : 'S- ' + p.uzk_minus) + '</b>' : ''} <span class="text-gray-500">— ${esc(p.uzk_by || p.added_by || '—')} ${hhmm(p.uzk_at)}</span></div>${mr(1, p)}${mr(2, p)}</div>`; }).join('');
 }
 document.addEventListener('input', e => {
-  if (e.target.id === 'a-q') {
-    arch.q = e.target.value;
-    const pos = e.target.selectionStart;
-    rArchDet($('v-arch'));
-    const n = $('a-q');
-    n.focus();
-    n.setSelectionRange(pos, pos);
-  }
-  if (e.target.id === 'stat-limit') {
-    const val = parseInt(e.target.value);
-    statLimit = (val > 0 && val <= pipes.length) ? val : null;
-    if (tab === 'stat') rStat();
-  }
+  if (e.target.id === 'a-q') { arch.q = e.target.value; const pos = e.target.selectionStart; rArchDet($('v-arch')); const n = $('a-q'); n.focus(); n.setSelectionRange(pos, pos); }
 });
 
 // ===== Чат =====
