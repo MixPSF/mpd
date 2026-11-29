@@ -413,7 +413,7 @@ function rowHTML(p) {
   let b = '';
   if (!mo && cols.uzk) b += cell(p, 'uzk', 'УЗК', uLab(p), p.uzk_def === 'N' ? MC.N : MC[RA]);
   if (!mo && cols.minus) b += cell(p, 'minus', 'Минус', mnLab(p), p.uzk_minus == null ? MC.N : 'bg-amber-500 text-white');
-  if (cols.mpd && uzkMode() !== 'input') b += ['1', '2'].map(n => { const v = mLab(p['mpd' + n + '_val']); return cell(p, 'mpd' + n, 'МПД ' + n, v, MC[v] || MC['-'], mo); }).join('');
+  if (cols.mpd) b += ['1', '2'].map(n => { const v = mLab(p['mpd' + n + '_val']); return cell(p, 'mpd' + n, 'МПД ' + n, v, MC[v] || MC['-'], mo); }).join('');
   if (cols.curve) { const so = sortOf(p.sort_id); if (!(so && so.special === 'cut')) b += cell(p, 'curve', 'Кривая', p.curved ? 'К' : '—', p.curved ? 'bg-fuchsia-700 text-white' : 'bg-gray-200 text-gray-600'); }
   const chk = sel.on ? `<span class="text-lg leading-none">${sel.ids.has(p.id) ? '☑' : '☐'}</span>` : '';
   const num = chk + `<span class="w-8 text-right text-xs font-bold text-slate-400">${p.seq}</span><span class="font-black text-base leading-5 text-slate-800 tracking-wide ${mo ? 'flex-none' : 'flex-1 break-all'}">${esc(p.pipe_number)}</span>${tags(p, mo)}${cn && !mo ? '<span class="text-[10px] px-1 rounded bg-fuchsia-100 text-fuchsia-700 font-bold">подрез' + (cn > 1 ? '×2' : '') + '</span>' : ''}${mo && bad ? '<span class="text-[10px] font-bold text-red-600 px-1">брак</span>' : ''}${mo ? '<span class="flex-1"></span>' : ''}`;
