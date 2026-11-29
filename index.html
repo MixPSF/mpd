@@ -621,10 +621,11 @@ function sortForm(next) {
     mb('sortsave', 'Добавить', 'bg-blue-600 text-white') + mb('close', 'Отмена', 'text-gray-500'));
 }
 document.addEventListener('input', e => {
-  if (e.target.id === 'f-nums') { const a = expand(e.target.value); $('f-prev').textContent = a.length ? `Будет добавлено: ${a.length} (${a[0]}${a.length > 1 ? ' … ' + a[a.length - 1] : ''})` : ''; }
+  if (e.target.id === 'a-q') { arch.q = e.target.value; const pos = e.target.selectionStart; rArchDet($('v-arch')); const n = $('a-q'); n.focus(); n.setSelectionRange(pos, pos); }
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'f-sel') { const v = e.target.value; $('f-new').style.display = v ? 'none' : 'block'; $('f-ex').style.display = v ? 'block' : 'none'; if (v) inheritFor(v); }
+  if (e.target.id === 'stat-limit') { const val = parseInt(e.target.value); statLimit = (val > 0 && val <= pipes.length) ? val : null; if (tab === 'stat') rStat(); }
   if (e.target.dataset.alerts) localStorage.setItem('alerts', e.target.checked ? 'on' : 'off');
   const k = e.target.dataset.col; if (k) { cols[k] = e.target.checked ? 1 : 0; localStorage.setItem('cols', JSON.stringify(cols)); }
 });
