@@ -186,6 +186,12 @@ const sTitle = s => (s.shift_type === 'D' ? '☀️ День' : '🌙 Ночь')
 
 // ===== Состояние =====
 let db, ch, pipes = [], sorts = [], msgs = [], cur = null, view = null, grace = null, tab = 'list', unread = 0, tick = null;
+let statLimit = null; // количество труб для отчёта (null — все трубы)
+
+const getStatPipes = () => {
+  const n = parseInt(statLimit);
+  return (n > 0 && n < pipes.length) ? pipes.slice(0, n) : pipes;
+};
 let fixTried = '', rfT = null;
 const sel = { on: false, ids: new Set(), last: null, range: false };      // режим выбора нескольких труб
 const flashes = {};                                                         // id -> {t, k}: подсветка «контроль окончен»
@@ -790,14 +796,22 @@ async function shareImgs(arr, info, sh, at) {
   if (navigator.canShare && navigator.canShare({ files })) { try { await navigator.share({ files, title: 'Отчёт УЗК' }); return; } catch (e) { if (e.name === 'AbortError') return; } }
   files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); }); toast('Картинки сохранены в загрузки');
 }
-const reportText = () => role() === 'mpd' ? mpdReport() : uzkText(uzkBlocks(pipes, p => sortOf(p.sort_id)), view, nowHM());
+const reportText = (arr = getStatPipes()) => role() === 'mpd' ? mpdReport() : uzkText(uzkBlocks(arr, p => sortOf(p.sort_id)), view, nowHM());
 function rStat() {
-  if (role() === 'mpd') { $('v-stat').innerHTML = shiftBar() + (pipes.length ? `<pre class="bg-white rounded-xl p-4 shadow-sm whitespace-pre-wrap font-sans text-base" style="user-select:text">${esc(reportText())}</pre>` + mb('share', 'Поделиться', 'bg-blue-600 text-white') + mb('copy', 'Копировать', 'bg-gray-300 text-gray-800') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>'); return; }
-  $('v-stat').innerHTML = shiftBar() + (pipes.length ? '<div id="rep-imgs" class="space-y-3"></div>' + mb('shareimg', '📷 Отправить картинку (как в Excel)', 'bg-blue-600 text-white') +
-    `<pre class="bg-white rounded-xl p-4 shadow-sm whitespace-pre-wrap font-sans text-sm" style="user-select:text">${esc(reportText())}</pre>` + mb('share', 'Поделиться текстом', 'bg-gray-300 text-gray-800') + mb('copy', 'Копировать текст', 'bg-gray-300 text-gray-800') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
+  if (role() === 'mpd') {
+    $('v-stat').innerHTML = shiftBar() + (pipes.length ? `<pre class="bg-white rounded-xl p-4 shadow-sm whitespace-pre-wrap font-sans text-base" style="user-select:text">${esc(mpdReport())}</pre>` + mb('share', 'Поделиться', 'bg-blue-600 text-white') + mb('copy', 'Копировать', 'bg-gray-300 text-gray-800') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
+    return;
+  }
+
+  const activePipes = getStatPipes();
+  const limitVal = statLimit !== null ? statLimit : pipes.length;
+  const ctrl = pipes.length ? `<div class="bg-white rounded-xl p-3 shadow-sm flex items-center justify-between gap-2"><span class="text-sm font-semibold text-slate-700">Труб в отчёте УЗК:</span><div class="flex items-center gap-1.5"><input id="stat-limit" type="number" min="1" max="${pipes.length}" value="${limitVal}" class="w-20 border-2 p-1.5 rounded-lg text-center font-bold text-base"><span class="text-xs text-gray-500">из ${pipes.length}</span>${statLimit !== null && statLimit < pipes.length ? `<button data-act="resetlimit" class="px-2 py-1 text-xs bg-gray-200 rounded">сброс</button>` : ''}</div></div>` : '';
+
+  $('v-stat').innerHTML = shiftBar() + ctrl + (pipes.length ? '<div id="rep-imgs" class="space-y-3"></div>' + mb('shareimg', '📷 Отправить картинку (как в Excel)', 'bg-blue-600 text-white') +
+    `<pre class="bg-white rounded-xl p-4 shadow-sm whitespace-pre-wrap font-sans text-sm" style="user-select:text">${esc(reportText(activePipes))}</pre>` + mb('share', 'Поделиться текстом', 'bg-gray-300 text-gray-800') + mb('copy', 'Копировать текст', 'bg-gray-300 text-gray-800') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
   if (!pipes.length) return;
   const cap = `Отчёт · смена ${letter(view.shift_date, view.shift_type)} · ${sDate(view)} ${view.shift_type === 'D' ? 'день' : 'ночь'}`;
-  uzkBlocks(pipes, p => sortOf(p.sort_id)).forEach(b => drawBlock(b, cap).then(bl => { const i = document.createElement('img'); i.src = URL.createObjectURL(bl); i.className = 'w-full rounded-lg shadow'; const box = $('rep-imgs'); if (box) box.appendChild(i); }));
+  uzkBlocks(activePipes, p => sortOf(p.sort_id)).forEach(b => drawBlock(b, cap).then(bl => { const i = document.createElement('img'); i.src = URL.createObjectURL(bl); i.className = 'w-full rounded-lg shadow'; const box = $('rep-imgs'); if (box) box.appendChild(i); }));
 }
 async function share(t, copyOnly) {
   if (!copyOnly && navigator.share) { try { await navigator.share({ text: t }); return; } catch (e) { if (e.name === 'AbortError') return; } }
@@ -846,7 +860,21 @@ function rArchDet(v) {
     f.map(p => { const s = p.sortaments || {}; return `<div class="bg-white rounded-lg p-2 shadow-sm text-sm"><div class="flex justify-between"><b>${p.seq}. ${esc(p.pipe_number)}</b><span class="text-gray-500">${esc((p.plavka || s.plavka) ? 'пл. ' + (p.plavka || s.plavka) : '')}${p.party ? ' п.' + esc(p.party) : ''}${p.kind ? ' · ' + ({ rep: 'повтор', probe: 'проба', repm: 'повтор МПД' }[p.kind]) : ''} ${esc(s.diameter || '')}x${esc(s.wall || '')}</span></div>
       <div>УЗК: <b>${esc(uLab(p))}</b>${p.uzk_minus != null ? ' · <b>' + esc(isOtk() ? 'S-' : 'S- ' + p.uzk_minus) + '</b>' : ''} <span class="text-gray-500">— ${esc(p.uzk_by || p.added_by || '—')} ${hhmm(p.uzk_at)}</span></div>${mr(1, p)}${mr(2, p)}</div>`; }).join('');
 }
-document.addEventListener('input', e => { if (e.target.id === 'a-q') { arch.q = e.target.value; const pos = e.target.selectionStart; rArchDet($('v-arch')); const n = $('a-q'); n.focus(); n.setSelectionRange(pos, pos); } });
+document.addEventListener('input', e => {
+  if (e.target.id === 'a-q') {
+    arch.q = e.target.value;
+    const pos = e.target.selectionStart;
+    rArchDet($('v-arch'));
+    const n = $('a-q');
+    n.focus();
+    n.setSelectionRange(pos, pos);
+  }
+  if (e.target.id === 'stat-limit') {
+    const val = parseInt(e.target.value);
+    statLimit = (val > 0 && val <= pipes.length) ? val : null;
+    if (tab === 'stat') rStat();
+  }
+});
 
 // ===== Чат =====
 function layoutVars() { const r = document.documentElement.style; r.setProperty('--hh', $('hdrbar').offsetHeight + 'px'); r.setProperty('--nh', $('nav').offsetHeight + 'px'); }
