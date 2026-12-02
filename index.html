@@ -157,7 +157,7 @@ const CATS = [V, H, P, V + H, V + P, H + P, V + H + P];
 const SID = localStorage.getItem('sid') || (() => { const s = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('sid', s); return s; })();
 const VAPID = ((window.APP_CONFIG || {}).vapid) || 'BB8zNrjhEbzt-bbWY3pmtpGfbB9KvayydNzG4NmuADjhkXG82PC2XKp6_6ttJ5sImCpFx2Qf7Sz8zL8Wi0029ZU';
 const normName = s => String(s).trim().replace(/\s+/g, ' ').toLowerCase().replace(/ё/g, 'е').replace(/[aeopcxyk]/g, c => ({ a: 'а', e: 'е', o: 'о', p: 'р', c: 'с', x: 'х', y: 'у', k: 'к' }[c]));
-const FEATURES = { cal: false, mini: false };
+const FEATURES = { cal: true, mini: true };
 const ROLES = { uzk: 'УЗК', mpd: 'МПД', otk: 'ОТК' }, RN = Object.assign({ admin: 'Админ' }, ROLES);
 const AVS = ['😀', '😎', '🤠', '👷', '🦊', '🐻', '🐯', '🦁', '🐸', '🐼', '🦉', '🚀', '⚙️', '🔧', '⭐', '🔥'];
 const BR = ['Б', 'А', 'В', 'Г'], ANCH = '2026-11-17';
@@ -489,8 +489,11 @@ $('mini').addEventListener('click', e => {
   buzz(20); const i = CY.indexOf(p[c + '_val']); setMpd(p.id, c, i >= 4 ? 'N' : CY[i + 1]);
 });
 window.addEventListener('resize', () => {
-  if (!FEATURES.mini || role() !== 'mpd' || !ses.uid) return; const small = window.innerHeight < 460 || window.innerWidth < 300;
-  if (small && !mini.on) setMini(true, true); else if (!small && mini.on && mini.auto) setMini(false);
+  if (!FEATURES.mini || role() !== 'mpd' || !ses.uid) return;
+  // Увеличили порог до 530px, чтобы режим сплит-экрана на смартфонах гарантированно активировал мини-окно
+  const small = window.innerHeight < 530 || window.innerWidth < 320;
+  if (small && !mini.on) setMini(true, true);
+  else if (!small && mini.on && mini.auto) setMini(false);
 });
 const isBad = p => p.uzk_def !== 'N' || p.uzk_minus != null;
 function brakCheck(id, e) {
