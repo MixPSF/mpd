@@ -10,7 +10,7 @@
 <title>Контроль МПД / УЗК</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
 <script>
   window.addEventListener('error', function (e) {
     var b = document.getElementById('sync-status');
@@ -31,7 +31,12 @@
     -webkit-tap-highlight-color: transparent; 
     -webkit-user-select: none; 
     user-select: none; 
-    padding-bottom: 76px; 
+    padding-bottom: 84px; 
+  }
+  .font-num { 
+    font-family: 'JetBrains Mono', monospace; 
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
   }
   input, textarea, select { 
     font-family: inherit;
@@ -39,19 +44,25 @@
     -webkit-user-select: text; 
     user-select: text; 
   }
-  body.dark { background: #0b1220; color: #e2e8f0; }
-  body.dark .bg-white { background: #1e293b; } body.dark .bg-gray-100 { background: #0b1220; }
-  body.dark .bg-gray-200 { background: #334155; } body.dark .bg-gray-300 { background: #475569; color: #e2e8f0; }
+  body.dark { background: #090d16; color: #f1f5f9; }
+  body.dark .bg-white { background: #131c2e; } body.dark .bg-gray-100 { background: #090d16; }
+  body.dark .bg-gray-200 { background: #1e293b; } body.dark .bg-gray-300 { background: #334155; color: #f1f5f9; }
   body.dark .bg-blue-100 { background: #1e3a8a; } body.dark .bg-red-100 { background: #450a0a; }
-  body.dark .text-slate-800, body.dark .text-slate-700, body.dark .text-gray-800, body.dark .text-gray-700 { color: #e2e8f0; }
+  body.dark .text-slate-800, body.dark .text-slate-700, body.dark .text-gray-800, body.dark .text-gray-700 { color: #f1f5f9; }
   body.dark .text-slate-600, body.dark .text-slate-500, body.dark .text-gray-600, body.dark .text-gray-500, body.dark .text-slate-400, body.dark .text-gray-400 { color: #cbd5e1; }
   .text-slate-400 { color: #64748b; }
   body.dark .text-red-800 { color: #fecaca; }
-  .bad-row { border-left-width: 6px; border-left-color: #dc2626; }
-  body.dark .bg-red-200 { background: #5f1a22; } body.dark .border-red-400 { border-color: #ef4444; }
-  body.dark .bg-red-50 { background: #3a1217; } body.dark .border-red-200 { border-color: #7f1d1d; } body.dark .text-red-600 { color: #fca5a5; }
-  body.dark input, body.dark textarea, body.dark select { background: #0b1220; color: #e2e8f0; }
-  body.dark * { border-color: #475569; }
+  
+  .pipe-card {
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+    border-left-width: 5px;
+  }
+  .pipe-card:active { transform: scale(0.99); }
+  .bad-row { border-left-color: #ef4444 !important; background-color: #fef2f2; }
+  body.dark .bad-row { background-color: #2a1215; border-left-color: #ef4444 !important; }
+
+  body.dark input, body.dark textarea, body.dark select { background: #090d16; color: #f1f5f9; }
+  body.dark * { border-color: #334155; }
   @keyframes alertflash { 0%,100% { background: rgba(185,28,28,.96); } 50% { background: rgba(239,68,68,.96); } } #alert { animation: alertflash 1s infinite; }
   @keyframes alertinfo { 0%,100% { background: rgba(29,78,216,.96); } 50% { background: rgba(59,130,246,.96); } } #alert.info { animation: alertinfo 1s infinite; }
   @keyframes flashok { from { background-color: #4ade80; border-color: #16a34a; } }
@@ -64,17 +75,33 @@
   body.wp #chat-wrap { background: transparent; }
   body.mini #hdrbar, body.mini #nav, body.mini #app, body.mini #selbar, body.mini #jump, body.mini #err-box, body.mini #chat-wrap { display: none !important; }
   body.mini { padding-bottom: 0 !important; background-image: none !important; }
-  body.kb #nav { display: none !important; } #chat-wrap { position: fixed; left: 0; right: 0; top: var(--hh, 52px); bottom: var(--nh, 58px); display: flex; flex-direction: column; z-index: 5; }
+  body.kb #nav { display: none !important; } #chat-wrap { position: fixed; left: 0; right: 0; top: var(--hh, 52px); bottom: var(--nh, 70px); display: flex; flex-direction: column; z-index: 5; }
   #chat-msgs { flex: 1; overflow-y: auto; width: 100%; max-width: 28rem; margin: 0 auto; }
   body.kb #chat-wrap { bottom: 0; }
   [data-c] { min-height: 40px !important; }
   [data-c] span.text-\[15px\] { font-size: 16px !important; font-weight: 800 !important; }
+
+  #nav {
+    bottom: 12px !important;
+    left: 12px !important;
+    right: 12px !important;
+    max-width: 440px !important;
+    margin: 0 auto !important;
+    border-radius: 20px !important;
+    background: rgba(15, 23, 42, 0.92) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+    box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3) !important;
+    border: 1px solid rgba(255, 255, 255, 0.1) !important;
+    padding: 4px 6px !important;
+  }
+
   @media (max-height: 550px) {
     #hdrbar { position: relative !important; top: auto !important; padding: 4px 8px !important; }
     #hdrbar h1 { font-size: 13px !important; }
     #nav button { padding-top: 2px !important; padding-bottom: 2px !important; font-size: 9px !important; }
     #nav button div { font-size: 14px !important; }
-    body { padding-bottom: 42px !important; }
+    body { padding-bottom: 50px !important; }
     main#app { padding: 4px !important; }
     #v-list { space-y: 1 !important; }
     [data-row] { padding: 2px 4px !important; margin-bottom: 2px !important; }
@@ -109,12 +136,12 @@
   <div id="v-list" class="space-y-1.5"></div><div id="v-sort" class="hidden space-y-3"></div>
   <div id="v-stat" class="hidden space-y-3"></div><div id="v-arch" class="hidden space-y-3"></div><div id="v-chat" class="hidden"></div><div id="v-set" class="hidden space-y-3"></div><div id="v-admin" class="hidden space-y-3"></div><div id="v-ban" class="hidden space-y-3"></div><div id="v-cal" class="hidden space-y-3"></div>
 </main>
-<nav id="nav" class="hidden fixed bottom-0 inset-x-0 bg-slate-800 text-white flex overflow-x-auto text-[11px] text-center" style="padding-bottom:env(safe-area-inset-bottom,0)"></nav>
-<button id="jump" data-act="jdown" aria-label="Вниз" class="hidden fixed z-20 w-10 h-10 rounded-full bg-slate-700 text-white text-lg shadow opacity-50" style="right:6px;bottom:calc(var(--nh,58px) + 14px)">⬇</button>
+<nav id="nav" class="hidden fixed z-40 text-white flex overflow-x-auto text-[11px] text-center"></nav>
+<button id="jump" data-act="jdown" aria-label="Вниз" class="hidden fixed z-20 w-10 h-10 rounded-full bg-slate-700 text-white text-lg shadow opacity-50" style="right:12px;bottom:calc(var(--nh,70px) + 14px)">⬇</button>
 <div id="brak" data-act="brakx" class="hidden fixed inset-x-2 z-[90] bg-white text-slate-800 border-4 border-red-600 rounded-xl p-3 shadow-xl text-center" style="top:calc(var(--hh,52px) + 6px)"></div>
-<div id="selbar" class="hidden fixed inset-x-0 z-30 bg-slate-800 text-white p-2 flex items-center gap-2 text-sm" style="bottom:var(--nh,58px)"></div>
+<div id="selbar" class="hidden fixed inset-x-0 z-30 bg-slate-800 text-white p-2 flex items-center gap-2 text-sm" style="bottom:var(--nh,70px)"></div>
 <div id="modal" class="hidden fixed inset-0 bg-black/60 z-50 flex items-end sm:items-center justify-center p-3"></div>
-<div id="toast" class="hidden fixed bottom-20 inset-x-4 z-50 bg-slate-900 text-white text-sm p-3 rounded-xl shadow-2xl text-center border border-slate-700"></div>
+<div id="toast" class="hidden fixed bottom-24 inset-x-4 z-50 bg-slate-900/90 text-white text-sm p-3 rounded-xl shadow-2xl text-center border border-slate-700 backdrop-blur-md"></div>
 <div id="alert" class="hidden fixed inset-0 z-[100] flex flex-col items-center justify-center text-center text-white p-6">
   <button data-act="alertx" aria-label="Закрыть" class="absolute top-3 right-4 text-5xl leading-none p-2">✕</button>
   <div id="alert-icon" class="text-7xl mb-4">🚨</div><div id="alert-title" class="text-3xl font-black leading-tight">Дніпро оголошена повітряна тривога!</div><div id="alert-sub" class="mt-3 text-lg opacity-90"></div>
@@ -142,28 +169,12 @@ const setStatus = (t, c) => { const b = $('sync-status'); b.textContent = t; b.c
 const hhmm = iso => iso ? new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
 
 let tt; 
-const toast = (m, undoFn) => {
+const toast = m => {
   const t = $('toast');
-  if (undoFn) {
-    t.innerHTML = `<div class="flex items-center justify-between gap-3">
-      <span class="truncate">${esc(m)}</span>
-      <button id="undo-btn" class="px-3 py-1 bg-amber-400 text-slate-900 font-bold text-xs rounded-lg active:scale-95 shrink-0">Отменить ↩</button>
-    </div>`;
-    const btn = $('undo-btn');
-    if (btn) {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        undoFn();
-        t.classList.add('hidden');
-        clearTimeout(tt);
-      };
-    }
-  } else {
-    t.textContent = m;
-  }
+  t.textContent = m;
   t.classList.remove('hidden');
   clearTimeout(tt);
-  tt = setTimeout(() => t.classList.add('hidden'), 4000);
+  tt = setTimeout(() => t.classList.add('hidden'), 3000);
 };
 
 const showErr = m => { const b = $('err-box'); b.style.display = m ? 'block' : 'none'; b.textContent = m || ''; };
@@ -202,7 +213,7 @@ const THN = { auto: '🌓', day: '☀️', night: '🌙' };
 function applyTheme() {
   const night = theme === 'night' || (theme === 'auto' && curKey().type === 'N');
   document.body.classList.toggle('dark', night); $('theme').textContent = THN[theme];
-  document.querySelector('meta[name=theme-color]').content = night ? '#0b1220' : '#1e293b'; applyLook();
+  document.querySelector('meta[name=theme-color]').content = night ? '#090d16' : '#1e293b'; applyLook();
 }
 const setTheme = t => { theme = t; localStorage.setItem('theme', t); applyTheme(); if (ses.uid && cur) render(true); };
 const saveS = () => localStorage.setItem('ses4', JSON.stringify(ses));
@@ -210,13 +221,13 @@ const role = () => ses.role;
 const uzkish = () => role() === 'uzk' || role() === 'admin';
 const uzkMode = () => role() === 'uzk' ? (localStorage.getItem('uzkMode') === 'view' ? 'view' : 'input') : 'full';
 const viewOnly = () => uzkMode() === 'view';
-const can = c => viewOnly() ? false : role() === 'admin' ? true : role() === 'uzk' ? (c === 'uzk' || c === 'minus' || c === 'curve' || c === 'cut') : role() === 'mpd' && (c === 'mpd1' || c === 'mpd2');
+const can = c => viewOnly() ? false : role() === 'admin' ? true : role() === 'uzk' ? (c === 'uzk' || c === 'minus' || c === 'curve') : role() === 'mpd' && (c === 'mpd1' || c === 'mpd2');
 
-const modal = h => { $('modal').innerHTML = '<div class="bg-white w-full max-w-sm rounded-2xl p-4 space-y-2 max-h-[90vh] overflow-y-auto">' + h + '</div>'; $('modal').classList.remove('hidden'); };
+const modal = h => { $('modal').innerHTML = '<div class="bg-white rounded-2xl p-4 space-y-2 max-h-[90vh] overflow-y-auto w-full max-w-sm">' + h + '</div>'; $('modal').classList.remove('hidden'); };
 const closeM = () => $('modal').classList.add('hidden');
 const mb = (act, txt, cls, extra) => `<button data-act="${act}" ${extra || ''} class="w-full py-3 font-bold text-lg rounded-xl ${cls}">${txt}</button>`;
-const card = (t, h) => `<div class="bg-white rounded-xl p-4 shadow-sm space-y-2"><h2 class="font-bold text-slate-700">${t}</h2>${h}</div>`;
-const inp = (id, ph, ex) => `<input id="${id}" placeholder="${ph}" ${ex || ''} class="w-full border-2 p-3 rounded-lg">`;
+const card = (t, h) => `<div class="bg-white rounded-2xl p-4 shadow-sm space-y-2 border border-slate-200/80 dark:border-slate-800"><h2 class="font-bold text-slate-700 dark:text-slate-200">${t}</h2>${h}</div>`;
+const inp = (id, ph, ex) => `<input id="${id}" placeholder="${ph}" ${ex || ''} class="w-full border-2 p-3 rounded-xl">`;
 
 // ===== Вход =====
 const ADMIN_UID = '00000000-0000-0000-0000-000000000001';
@@ -228,12 +239,12 @@ function startUI(step) {
   let h = '';
   if (step === 'ws') h = (st.wsExists ? card('Пароль цеха', inp('w-pass', 'Пароль цеха', 'type="password"') + mb('ws', 'Продолжить', 'bg-blue-600 text-white'))
     : card('Пароль цеха ещё не задан', '<p class="text-sm text-gray-600">Его задаёт администратор: войдите как администратор ниже.</p>')) + admLink();
-  if (step === 'users') h = card('Кто вы?', st.users.map(u => `<button data-act="pick" data-id="${u.id}" class="w-full py-3 px-3 text-left bg-gray-100 rounded-lg font-semibold">${esc(u.avatar)} ${esc(u.name)} ${u.has_pin ? '🔒' : ''}</button>`).join('') + mb('newuser', '➕ Новый пользователь', 'bg-blue-600 text-white')) + admLink();
+  if (step === 'users') h = card('Кто вы?', st.users.map(u => `<button data-act="pick" data-id="${u.id}" class="w-full py-3 px-3 text-left bg-gray-100 dark:bg-slate-800 rounded-xl font-semibold">${esc(u.avatar)} ${esc(u.name)} ${u.has_pin ? '🔒' : ''}</button>`).join('') + mb('newuser', '➕ Новый пользователь', 'bg-blue-600 text-white')) + admLink();
   if (step === 'new') h = card('Новый пользователь', inp('n-name', 'Имя / ник', `value="${esc(st.nm)}" maxlength="30"`) +
-    '<div class="grid grid-cols-8 gap-1">' + AVS.map(a => `<button data-act="av" data-a="${a}" class="text-2xl py-1 rounded ${a === st.av ? 'bg-blue-200' : ''}">${a}</button>`).join('') + '</div>' +
+    '<div class="grid grid-cols-8 gap-1">' + AVS.map(a => `<button data-act="av" data-a="${a}" class="text-2xl py-1 rounded-lg ${a === st.av ? 'bg-blue-200 dark:bg-blue-900' : ''}">${a}</button>`).join('') + '</div>' +
     mb('create', 'Создать', 'bg-blue-600 text-white') + mb('users', 'Назад', 'text-gray-500')) + admLink();
   if (step === 'role') h = card(esc(st.pick.avatar) + ' ' + esc(st.pick.name), (st.pick.has_pin ? inp('l-pin', 'Пароль учётки', 'type="password"') : '') +
-    '<div class="grid grid-cols-3 gap-1 text-center font-semibold">' + Object.keys(ROLES).map(r => `<button data-act="role" data-r="${r}" class="py-3 rounded ${r === st.role ? 'bg-blue-600 text-white' : 'bg-gray-200 text-gray-700'}">${ROLES[r]}</button>`).join('') + '</div>' +
+    '<div class="grid grid-cols-3 gap-1 text-center font-semibold">' + Object.keys(ROLES).map(r => `<button data-act="role" data-r="${r}" class="py-3 rounded-xl ${r === st.role ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200'}">${ROLES[r]}</button>`).join('') + '</div>' +
     mb('login', 'Войти', 'bg-emerald-600 text-white') + mb('users', 'Назад', 'text-gray-500'));
   if (step === 'adm') h = card('Администратор', inp('ad-login', 'Логин', 'value="admin" autocapitalize="none" autocomplete="off"') + inp('ad-pass', 'Пароль', 'type="password"') + mb('admlogin', 'Войти', 'bg-emerald-600 text-white') + mb('admback', 'Назад', 'text-gray-500'));
   $('start').innerHTML = h; applyLook(); $('miniBtn').classList.add('hidden'); if (mini.on) setMini(false);
@@ -405,6 +416,10 @@ function startRT() {
       if (msgs.some(m => m.id === p.new.id)) return; msgs.push(p.new);
       if (tab === 'chat') rChat(); else if (p.new.user_id !== ses.uid) { unread++; navUpd(); buzz(30); }
     })
+    .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, p => {
+      msgs = msgs.filter(m => m.id !== p.old.id);
+      if (tab === 'chat') rChat();
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'absences' }, p => {
       const r = p.eventType === 'DELETE' ? p.old : p.new; cal.abs = cal.abs.filter(a => !(a.user_id === r.user_id && a.day === r.day));
       if (p.eventType !== 'DELETE') cal.abs.push(p.new); if (tab === 'cal' && !paint) rCal(true);
@@ -421,28 +436,18 @@ function refetchSoon() { clearTimeout(rfT); rfT = setTimeout(() => { if (view &&
 function stopRT() { if (ch) { db.removeChannel(ch); ch = null; } clearInterval(tick); clearInterval(tick2); clearInterval(hb); }
 function onlineModal() {
   const ps = Object.values(ch ? ch.presenceState() : {}).map(a => a[0]).filter(Boolean);
-  modal('<h3 class="font-bold text-center text-lg">Сейчас онлайн: ' + ps.length + '</h3>' + ps.map(u => `<div class="py-2 border-b">${esc(u.avatar)} <b>${esc(u.name)}</b> · ${RN[u.role] || ''}</div>`).join('') + mb('close', 'Закрыть', 'bg-slate-800 text-white'));
+  modal('<h3 class="font-bold text-center text-lg">Сейчас онлайн: ' + ps.length + '</h3>' + ps.map(u => `<div class="py-2 border-b font-medium">${esc(u.avatar)} <b>${esc(u.name)}</b> · ${RN[u.role] || ''}</div>`).join('') + mb('close', 'Закрыть', 'bg-slate-800 text-white'));
 }
 
 function patch(id, obj, local, now) {
   const p = pipes.find(x => x.id === id); if (!p) return;
   const e = q[id] || (q[id] = { obj: {}, old: {}, t: null });
 
-  const prevObj = {};
-  Object.keys(obj).forEach(k => { prevObj[k] = p[k]; });
-
   Object.keys(obj).concat(Object.keys(local || {})).forEach(k => { if (!(k in e.old)) e.old[k] = p[k]; });
   Object.assign(e.obj, obj); Object.assign(p, obj, local); lastEdit[id] = Date.now();
   
   savePendingQ();
   updRow(id); clearTimeout(e.t); e.t = setTimeout(() => flush(id), now ? 0 : 300);
-
-  const isStatusChange = obj.mpd1_val || obj.mpd2_val || obj.uzk_def !== undefined || obj.uzk_minus !== undefined || obj.curved !== undefined;
-  if (!now && isStatusChange) {
-    toast(`Труба №${p.seq} (${p.pipe_number}) обновлена`, () => {
-      patch(id, prevObj, {}, true);
-    });
-  }
 }
 
 async function flush(id) {
@@ -473,7 +478,7 @@ function rMini() {
   const btn = (p, n) => { const v = p['mpd' + n + '_val'], cls = v === 'N' ? 'bg-white text-green-700' : v === '-' ? 'bg-white/30 text-white' : (MC[v] || 'bg-white text-slate-800') + ' border-2 border-white';
     return `<button data-id="${p.id}" data-c="mpd${n}" class="w-14 h-11 rounded-lg ${cls} font-black text-xl leading-none active:scale-95">${esc(v)}<span class="block text-[9px] font-normal opacity-70">${n}</span></button>`; };
   $('mini').innerHTML = `<div class="flex items-center justify-between bg-slate-800 text-white px-2 py-1 text-xs"><span>МПД · последние трубы</span><button data-act="mini" class="px-2 text-base" title="Развернуть">⤢</button></div>` +
-    (last.map(p => `<div class="flex items-center gap-2 px-2 py-1 text-white ${isBad(p) ? 'bg-red-600' : 'bg-green-600'}"><span class="text-3xl font-black w-12 text-right leading-none">${p.seq}</span><span class="text-lg font-bold flex-1 truncate leading-none">${esc(p.pipe_number)}</span>${btn(p, 1)}${btn(p, 2)}</div>`).join('') || '<p class="text-center text-gray-400 py-6 text-sm">Труб пока нет</p>');
+    (last.map(p => `<div class="flex items-center gap-2 px-2 py-1 text-white ${isBad(p) ? 'bg-red-600' : 'bg-green-600'}"><span class="text-3xl font-black w-12 text-right leading-none font-num">${p.seq}</span><span class="text-lg font-bold flex-1 truncate leading-none font-num">${esc(p.pipe_number)}</span>${btn(p, 1)}${btn(p, 2)}</div>`).join('') || '<p class="text-center text-gray-400 py-6 text-sm">Труб пока нет</p>');
 }
 function setMini(on, auto) {
   mini.on = on; mini.auto = !!auto && on; document.body.classList.toggle('mini', on); $('mini').classList.toggle('hidden', !on);
@@ -511,7 +516,13 @@ function tabsDef() {
   return t;
 }
 function navUpd() {
-  $('nav').innerHTML = tabsDef().map(([k, i, n]) => `<button data-tab="${k}" class="py-2.5 flex-1 min-w-[60px] relative ${k === tab ? 'bg-blue-600 font-bold text-white' : 'text-slate-300 hover:text-white'}"><div class="text-xl leading-none mb-0.5">${i}</div><div class="text-[11px] leading-none">${n}</div>${k === 'chat' && unread ? `<span class="absolute top-1 right-3 bg-red-600 text-white font-bold rounded-full px-1.5 text-[10px]">${unread}</span>` : ''}</button>`).join('');
+  $('nav').innerHTML = tabsDef().map(([k, i, n]) => `
+    <button data-tab="${k}" class="py-2 flex-1 min-w-[56px] relative rounded-xl transition-all duration-150 ${k === tab ? 'bg-blue-600 font-bold text-white shadow-lg shadow-blue-600/40' : 'text-slate-400 hover:text-white active:scale-95'}">
+      <div class="text-lg leading-none mb-0.5">${i}</div>
+      <div class="text-[10px] font-semibold leading-none">${n}</div>
+      ${k === 'chat' && unread ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white font-extrabold rounded-full px-1.5 py-0.5 text-[9px] shadow-md border border-slate-900">${unread}</span>` : ''}
+    </button>
+  `).join('');
 }
 function setTab(t) {
   tab = t; if (t === 'chat') unread = 0;
@@ -527,8 +538,8 @@ function render(force) {
   ({ list: rList, sort: rSort, stat: rStat, arch: rArch, chat: rChat, set: rSet, admin: rAdmin, cal: rCal, ban: rBan })[tab]();
 }
 function shiftBar() {
-  const b = (s, l) => `<button data-act="vs" data-id="${s.id}" class="flex-1 py-2 rounded text-sm ${view.id === s.id ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200'}">${l}</button>`;
-  return `<div class="text-xs font-semibold text-slate-600 px-1">${sTitle(view)}</div>` + (grace ? `<div class="flex gap-1">${b(cur, 'Текущая')}${b(grace, 'Прошлая (доработка)')}</div>` : '');
+  const b = (s, l) => `<button data-act="vs" data-id="${s.id}" class="flex-1 py-2 rounded-xl text-sm ${view.id === s.id ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200 dark:bg-slate-700'}">${l}</button>`;
+  return `<div class="text-xs font-semibold text-slate-600 dark:text-slate-300 px-1">${sTitle(view)}</div>` + (grace ? `<div class="flex gap-1">${b(cur, 'Текущая')}${b(grace, 'Прошлая (доработка)')}</div>` : '');
 }
 
 // ===== Список =====
@@ -538,20 +549,20 @@ const mnLab = p => p.uzk_minus == null ? 'N' : (isOtk() ? 'S-' : p.uzk_minus);
 const mLab = v => isOtk() ? (v === 'ЗАК' ? OBR : (v === H || v === V) ? RA : v) : v;
 
 function cell(p, c, label, val, cls, fixed) {
-  return `<button data-id="${p.id}" data-c="${c}" class="${fixed ? 'w-16 flex-none' : 'flex-1 min-w-0'} h-10 rounded-lg flex flex-col items-center justify-center ${cls} ${can(c) ? 'active:scale-95' : (viewOnly() ? '' : 'opacity-60')}"><span class="text-[10px] opacity-90 font-semibold leading-none">${label}</span><span class="font-black text-base leading-tight tracking-wide">${esc(val)}</span></button>`;
+  return `<button data-id="${p.id}" data-c="${c}" class="${fixed ? 'w-16 flex-none' : 'flex-1 min-w-0'} h-10 rounded-xl flex flex-col items-center justify-center ${cls} ${can(c) ? 'active:scale-95' : (viewOnly() ? '' : 'opacity-60')}"><span class="text-[10px] opacity-90 font-semibold leading-none">${label}</span><span class="font-black text-base leading-tight tracking-wide font-num">${esc(val)}</span></button>`;
 }
 
-const tags = (p, mo) => (p.kind === 'rep' ? '<span class="text-[10px] px-1 rounded bg-sky-100 text-sky-700 font-bold">' + (mo ? 'П' : 'повтор') + '</span>' : p.kind === 'repm' ? '<span class="text-[10px] px-1 rounded bg-amber-100 text-amber-700 font-bold">' + (mo ? 'П' : 'повтор МПД') + '</span>' : p.kind === 'probe' && !mo ? '<span class="text-[10px] px-1 rounded bg-purple-100 text-purple-700 font-bold">проба</span>' : '')
-  + (!mo && (p.plavka || p.party) ? `<span class="text-[10px] text-gray-500 truncate max-w-[40%]">${p.plavka ? 'пл.' + esc(p.plavka) : ''} ${p.party ? 'п.' + esc(p.party) : ''}</span>` : '');
+const tags = (p, mo) => (p.kind === 'rep' ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 font-bold">' + (mo ? 'П' : 'повтор') + '</span>' : p.kind === 'repm' ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold">' + (mo ? 'П' : 'повтор МПД') + '</span>' : p.kind === 'probe' && !mo ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 font-bold">проба</span>' : '')
+  + (!mo && (p.plavka || p.party) ? `<span class="text-[10px] text-gray-500 truncate max-w-[40%] font-num">${p.plavka ? 'пл.' + esc(p.plavka) : ''} ${p.party ? 'п.' + esc(p.party) : ''}</span>` : '');
 function jumpVis() {
   const j = $('jump'), near = window.innerHeight + window.scrollY >= document.body.scrollHeight - 160;
-  j.classList.toggle('hidden', !(tab === 'list' && pipes.length >= 8 && !near)); j.style.bottom = `calc(var(--nh,58px) + ${sel.on ? 64 : 14}px)`;
+  j.classList.toggle('hidden', !(tab === 'list' && pipes.length >= 8 && !near)); j.style.bottom = `calc(var(--nh,70px) + ${sel.on ? 64 : 14}px)`;
 }
 window.addEventListener('scroll', () => { if (tab === 'list') jumpVis(); }, { passive: true });
 function selBar() {
   jumpVis();
   const b = $('selbar'); if (!sel.on) { b.classList.add('hidden'); return; } b.classList.remove('hidden');
-  b.innerHTML = `<span class="font-bold">Выбрано ${sel.ids.size}</span><button data-act="selrange" class="px-2 py-1 rounded ${sel.range ? 'bg-blue-600' : 'bg-slate-600'}">Диапазон</button><button data-act="selbelow" class="px-2 py-1 rounded bg-slate-600">Все ниже</button><span class="flex-1"></span><button data-act="seldel" class="px-3 py-2 rounded-lg bg-red-600 font-bold">🗑 Удалить</button><button data-act="selcancel" class="px-2 py-2">✕</button>`;
+  b.innerHTML = `<span class="font-bold">Выбрано ${sel.ids.size}</span><button data-act="selrange" class="px-2 py-1 rounded-lg ${sel.range ? 'bg-blue-600' : 'bg-slate-600'}">Диапазон</button><button data-act="selbelow" class="px-2 py-1 rounded-lg bg-slate-600">Все ниже</button><span class="flex-1"></span><button data-act="seldel" class="px-3 py-2 rounded-xl bg-red-600 font-bold">🗑 Удалить</button><button data-act="selcancel" class="px-2 py-2">✕</button>`;
 }
 function selToggle(id) {
   const i = pipes.findIndex(x => x.id === id), j = sel.last ? pipes.findIndex(x => x.id === sel.last) : -1;
@@ -561,31 +572,39 @@ function selToggle(id) {
 }
 
 function rowHTML(p) {
-  const so0 = sortOf(p.sort_id), cn = so0 && so0.special === 'cut' ? cutsOf(p) : 0, bad = p.uzk_def !== 'N' || p.uzk_minus != null || cn > 0, mo = role() === 'mpd';
+  const cn = cutsOf(p), bad = p.uzk_def !== 'N' || p.uzk_minus != null || cn > 0, mo = role() === 'mpd';
   let b = '';
   if (!mo && cols.uzk) b += cell(p, 'uzk', 'УЗК', uLab(p), p.uzk_def === 'N' ? MC.N : MC[RA]);
   if (!mo && cols.minus) b += cell(p, 'minus', 'Минус', mnLab(p), p.uzk_minus == null ? MC.N : 'bg-amber-500 text-white');
   if (cols.mpd) b += ['1', '2'].map(n => { const v = mLab(p['mpd' + n + '_val']); return cell(p, 'mpd' + n, 'МПД ' + n, v, MC[v] || MC['-'], mo); }).join('');
-  if (cols.curve) { const so = sortOf(p.sort_id); if (!(so && so.special === 'cut')) b += cell(p, 'curve', 'Кривая', p.curved ? 'К' : '—', p.curved ? 'bg-fuchsia-700 text-white' : 'bg-gray-200 text-gray-700'); }
-  const chk = sel.on ? `<span class="text-xl leading-none">${sel.ids.has(p.id) ? '☑' : '☐'}</span>` : '';
-  const num = chk + `<span class="w-8 text-right text-xs font-extrabold text-slate-500 dark:text-slate-400">${p.seq}</span><span class="font-black text-lg leading-5 text-slate-900 dark:text-white tracking-wider ${mo ? 'flex-none' : 'flex-1 break-all'}">${esc(p.pipe_number)}</span>${tags(p, mo)}${cn && !mo ? '<span class="text-[11px] px-1.5 py-0.5 rounded bg-fuchsia-100 text-fuchsia-800 font-bold">подрез' + (cn > 1 ? '×2' : '') + '</span>' : ''}${mo && bad ? '<span class="text-[11px] font-bold text-red-600 px-1">брак</span>' : ''}${mo ? '<span class="flex-1"></span>' : ''}`;
-  const at = `data-row="${p.id}" class="p-1.5 rounded-xl shadow-sm border ${bad ? 'bg-red-200 border-red-400 bad-row' : 'bg-white border-gray-200'}${sel.ids.has(p.id) ? ' ring-2 ring-blue-500' : ''}" ${flashStyle(p)}`;
-  return mo ? `<div ${at}><div class="flex items-center gap-1.5">${num}${b}</div></div>`
-    : `<div ${at}><div data-edit="${p.id}" class="flex items-center gap-2 py-1 mb-1">${num}</div>${b ? `<div class="flex gap-1">${b}</div>` : ''}</div>`;
+  if (cols.curve) b += cell(p, 'curve', 'Кривая', p.curved ? 'К' : '—', p.curved ? 'bg-fuchsia-700 text-white' : 'bg-gray-200 text-gray-700');
+  
+  const chk = sel.on ? `<span class="text-xl leading-none mr-1">${sel.ids.has(p.id) ? '☑' : '☐'}</span>` : '';
+  const num = chk + `<span class="w-7 text-right text-xs font-bold text-slate-400 font-num">${p.seq}</span>
+    <span class="font-black text-xl leading-tight text-slate-900 dark:text-white font-num tracking-tight ${mo ? 'flex-none' : 'flex-1 break-all'}">${esc(p.pipe_number)}</span>
+    ${tags(p, mo)}
+    ${cn && !mo ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800 font-bold border border-fuchsia-200">ЗАК' + (cn > 1 ? '×2' : '') + '</span>' : ''}
+    ${mo && bad ? '<span class="text-[11px] font-extrabold text-red-600 px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-950 border border-red-300">БРАК</span>' : ''}
+    ${mo ? '<span class="flex-1"></span>' : ''}`;
+    
+  const at = `data-row="${p.id}" class="pipe-card p-2 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 ${bad ? 'bad-row' : 'bg-white border-l-emerald-500'}${sel.ids.has(p.id) ? ' ring-2 ring-blue-500' : ''}" ${flashStyle(p)}`;
+  
+  return mo ? `<div ${at}><div class="flex items-center gap-2">${num}${b}</div></div>`
+    : `<div ${at}><div data-edit="${p.id}" class="flex items-center gap-2 py-0.5 mb-1.5">${num}</div>${b ? `<div class="flex gap-1.5">${b}</div>` : ''}</div>`;
 }
 
 function rList() {
-  const uzkSw = role() === 'uzk' ? `<div class="flex gap-1">${[['input', '✏️ 1-й оператор (ввод)'], ['view', '👁 2-й оператор (просмотр)']].map(([k, n]) => `<button data-act="uzkmode" data-v="${k}" class="flex-1 py-2 rounded-lg text-sm ${(viewOnly() ? 'view' : 'input') === k ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200'}">${n}</button>`).join('')}</div>` : '';
-  let last = null, h = shiftBar() + uzkSw + (uzkish() && !viewOnly() && !sel.on && pipes.length ? '<div class="flex justify-end"><button data-act="seltoggle" class="px-3 py-1 rounded-lg bg-gray-200 text-sm">☑ Выбрать несколько</button></div>' : '');
+  const uzkSw = role() === 'uzk' ? `<div class="flex gap-1 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl">${[['input', '✏️ 1-й оператор (ввод)'], ['view', '👁 2-й оператор (просмотр)']].map(([k, n]) => `<button data-act="uzkmode" data-v="${k}" class="flex-1 py-1.5 rounded-lg text-sm transition-all ${(viewOnly() ? 'view' : 'input') === k ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${n}</button>`).join('')}</div>` : '';
+  let last = null, h = shiftBar() + uzkSw + (uzkish() && !viewOnly() && !sel.on && pipes.length ? '<div class="flex justify-end"><button data-act="seltoggle" class="px-3 py-1 rounded-xl bg-gray-200 dark:bg-slate-800 text-sm font-semibold">☑ Выбрать несколько</button></div>' : '');
   if (!pipes.length) h += '<p class="text-center text-gray-400 py-8">Список пуст' + (uzkish() ? '. Добавьте трубы во вкладке «Сортамент».' : '.') + '</p>';
   pipes.forEach(p => {
     if (p.sort_id !== last) {
       last = p.sort_id; const s = sortOf(p.sort_id);
-      if (s) h += `<div class="text-xs text-slate-500 font-semibold px-1 pt-2">${esc(s.diameter)} x ${esc(s.wall)} ${esc(s.grade)}${s.plavka ? ' · пл. ' + esc(s.plavka) : ''}${s.party ? ' · парт. ' + esc(s.party) : ''}</div>`;
+      if (s) h += `<div class="text-xs text-slate-500 font-semibold px-1 pt-2 font-num">${esc(s.diameter)} x ${esc(s.wall)} ${esc(s.grade)}${s.plavka ? ' · пл. ' + esc(s.plavka) : ''}${s.party ? ' · парт. ' + esc(s.party) : ''}</div>`;
     }
     h += rowHTML(p);
   });
-  if (uzkish() && !viewOnly() && pipes.length && !sel.on) h += '<button data-act="addend" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold">➕ Добавить трубы в конец списка</button>';
+  if (uzkish() && !viewOnly() && pipes.length && !sel.on) h += '<button data-act="addend" class="w-full py-3 rounded-2xl bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-600/30">➕ Добавить трубы в конец списка</button>';
   $('v-list').innerHTML = h; jumpVis();
 }
 function updRow(id, rt) {
@@ -610,7 +629,7 @@ lst.addEventListener('click', e => {
   const b = e.target.closest('button[data-id]'); if (!b || lf) return;
   const { id, c } = b.dataset, p = pipes.find(x => x.id === id); if (!p || !can(c)) return; buzz(20);
   if (c === 'mpd1' || c === 'mpd2') { const i = CY.indexOf(p[c + '_val']); setMpd(id, c, i >= 4 ? 'N' : CY[i + 1]); }
-  else if (c === 'uzk') uzkModal(id); else if (c === 'minus') minusModal(id); else if (c === 'curve') patch(id, { curved: !p.curved }); else if (c === 'cut') patch(id, { cuts: ((p.cuts || 0) + 1) % 3 });
+  else if (c === 'uzk') uzkModal(id); else if (c === 'minus') minusModal(id); else if (c === 'curve') patch(id, { curved: !p.curved });
 });
 function mpdModal(id, c) {
   if (!(c === 'mpd1' || c === 'mpd2') || !can(c)) return;
@@ -620,19 +639,19 @@ function mpdModal(id, c) {
 function uzkModal(id) {
   const p = pipes.find(x => x.id === id); if (!p) return; const cur = p.uzk_def === 'N' ? '' : p.uzk_def;
   modal('<h3 class="font-bold text-center text-lg">Отсорт УЗК · №' + p.seq + '</h3><div class="grid grid-cols-3 gap-2">' +
-    L.map(l => mb('uzkt', l, cur.includes(l) ? 'bg-red-600 text-white' : 'bg-gray-200 text-gray-700', `data-id="${id}" data-l="${l}"`)).join('') + '</div>' +
+    L.map(l => mb('uzkt', l, cur.includes(l) ? 'bg-red-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200', `data-id="${id}" data-l="${l}"`)).join('') + '</div>' +
     mb('uzkset', 'N — годная', MC.N, `data-id="${id}"`) + mb('close', 'Готово', 'bg-slate-800 text-white'));
 }
 function minusModal(id) {
   const p = pipes.find(x => x.id === id); if (!p) return;
-  modal('<h3 class="font-bold text-center text-lg">Минус · фактическая стенка</h3>' + `<input id="m-val" type="number" step="0.01" inputmode="decimal" value="${p.uzk_minus == null ? '' : p.uzk_minus}" class="w-full border-2 p-3 rounded-lg text-2xl font-bold text-center">` +
+  modal('<h3 class="font-bold text-center text-lg">Минус · фактическая стенка</h3>' + `<input id="m-val" type="number" step="0.01" inputmode="decimal" value="${p.uzk_minus == null ? '' : p.uzk_minus}" class="w-full border-2 p-3 rounded-xl text-2xl font-bold text-center font-num">` +
     mb('minsave', 'Сохранить', 'bg-amber-500 text-white', `data-id="${id}"`) + mb('minreset', 'N (сброс)', MC.N, `data-id="${id}"`) + mb('close', 'Отмена', 'text-gray-500'));
 }
 let curKind = '';
-const kindChips = cur => [['', 'Обычная'], ['rep', 'Повтор'], ['probe', 'Проба'], ['repm', 'Повтор МПД']].map(([k, n]) => `<button data-act="kind" data-k="${k}" class="flex-1 py-2 rounded-lg text-sm ${cur === k ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200'}">${n}</button>`).join('');
+const kindChips = cur => [['', 'Обычная'], ['rep', 'Повтор'], ['probe', 'Проба'], ['repm', 'Повтор МПД']].map(([k, n]) => `<button data-act="kind" data-k="${k}" class="flex-1 py-2 rounded-xl text-sm ${cur === k ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200 dark:bg-slate-700'}">${n}</button>`).join('');
 function editModal(id) {
   const p = pipes.find(x => x.id === id); if (!p) return; curKind = p.kind || ''; const s = sortOf(p.sort_id) || {};
-  modal('<h3 class="font-bold text-center text-lg">Труба №' + p.seq + '</h3>' + `<input id="e-num" value="${esc(p.pipe_number)}" class="w-full border-2 p-3 rounded-lg text-xl font-bold uppercase">` +
+  modal('<h3 class="font-bold text-center text-lg">Труба №' + p.seq + '</h3>' + `<input id="e-num" value="${esc(p.pipe_number)}" class="w-full border-2 p-3 rounded-xl text-xl font-bold uppercase font-num">` +
     `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` + inp('e-pl', 'Плавка (по умолчанию: ' + (s.plavka || '—') + ')', `value="${esc(p.plavka || '')}"`) + inp('e-pa', 'Партия (по умолчанию: ' + (s.party || '—') + ')', `value="${esc(p.party || '')}"`) +
     mb('esave', 'Сохранить', 'bg-blue-600 text-white', `data-id="${id}"`) + mb('insform', '➕ Вставить трубу после этой', 'bg-emerald-600 text-white', `data-id="${id}"`) + mb('edel', 'Удалить трубу', 'bg-red-100 text-red-700', `data-id="${id}"`) + mb('close', 'Отмена', 'text-gray-500'));
 }
@@ -660,7 +679,7 @@ function insModal(id, pre) {
 
   modal('<h3 class="font-bold text-center text-lg">' + (pre.msg ? esc(pre.msg) + '<br>' : '') + 'Вставить после №' + p.seq + ' (' + esc(p.pipe_number) + ')</h3>' +
     '<p class="text-xs text-gray-500">Плавка и партия подставлены от этой трубы или из её первичного контроля.</p>' +
-    inp('i-num', 'Номер(а) трубы (обязательно)', 'autocapitalize="characters"') + `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` +
+    inp('i-num', 'Номер(а) трубы (обязательно)', 'autocapitalize="characters" class="font-num"') + `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` +
     inp('i-pl', 'Плавка', `value="${esc(pl)}"`) + inp('i-pa', 'Плавка/Партия', `value="${esc(pa)}"`) +
     mb('insgo', 'Вставить', 'bg-emerald-600 text-white', `data-id="${id}"`) + mb('close', 'Готово', 'text-gray-500'));
   setTimeout(() => $('i-num').focus(), 50);
@@ -682,20 +701,20 @@ function rSort() {
   let h = shiftBar() + mb('sortform', '+ Добавить трубы / сортамент', 'bg-blue-600 text-white', `data-next="${next}"`);
   sorts.forEach(s => {
     const ps = pipes.filter(p => p.sort_id === s.id);
-    h += `<div class="bg-white rounded-xl p-3 shadow-sm flex justify-between items-center gap-2"><div class="text-sm"><div class="font-bold">${esc(sLabel(s))}</div>
-      <div class="text-gray-500">парт. ${esc(s.party || '—')} · ${s.special === 'cut' ? 'подрез' : 'кривая'} · труб ${ps.length}${ps.length ? ' (№' + ps[0].seq + '–' + ps[ps.length - 1].seq + ')' : ''}</div></div>
-      <button data-act="sortdel" data-id="${s.id}" class="px-3 py-2 bg-red-100 text-red-700 rounded-lg text-sm">Удалить</button></div>`;
+    h += `<div class="bg-white rounded-2xl p-4 shadow-sm flex justify-between items-center gap-2 border border-slate-200/80 dark:border-slate-800"><div class="text-sm"><div class="font-bold font-num">${esc(sLabel(s))}</div>
+      <div class="text-gray-500">парт. ${esc(s.party || '—')} · труб ${ps.length}${ps.length ? ' (№' + ps[0].seq + '–' + ps[ps.length - 1].seq + ')' : ''}</div></div>
+      <button data-act="sortdel" data-id="${s.id}" class="px-3 py-2 bg-red-100 text-red-700 rounded-xl text-sm font-semibold">Удалить</button></div>`;
   });
   $('v-sort').innerHTML = h;
 }
 function sortForm(next) {
   curKind = '';
   modal('<h3 class="font-bold text-center text-lg">Добавить трубы</h3>' +
-    `<select id="f-sel" class="w-full border-2 p-3 rounded-lg"><option value="">➕ Новый сортамент</option>${sorts.map(s => `<option value="${s.id}">${esc(sLabel(s))}</option>`).join('')}</select>` +
-    `<div id="f-new" class="space-y-2">${inp('f-p', 'Плавка')}${inp('f-d', 'Диаметр, мм (339.7)', 'inputmode="decimal"')}${inp('f-w', 'Толщина стенки (10.92)', 'inputmode="decimal"')}${inp('f-g', 'Марка стали (N80Q)')}${inp('f-n', 'Номер партии')}<select id="f-sp" class="w-full border-2 p-3 rounded-lg"><option value="curve">Учёт: Кривая</option><option value="cut">Учёт: Подрез</option></select></div>` +
+    `<select id="f-sel" class="w-full border-2 p-3 rounded-xl"><option value="">➕ Новый сортамент</option>${sorts.map(s => `<option value="${s.id}">${esc(sLabel(s))}</option>`).join('')}</select>` +
+    `<div id="f-new" class="space-y-2">${inp('f-p', 'Плавка')}${inp('f-d', 'Диаметр, мм (339.7)', 'inputmode="decimal"')}${inp('f-w', 'Толщина стенки (10.92)', 'inputmode="decimal"')}${inp('f-g', 'Марка стали (N80Q)')}${inp('f-n', 'Номер партии')}</div>` +
     `<div id="f-ex" class="space-y-2" style="display:none"><p class="text-xs text-gray-500">Плавка и партия подставлены от предыдущей трубы этого сортамента — измените, если они другие.</p><div id="kinds" class="flex flex-wrap gap-1">${kindChips('')}</div>${inp('f-xp', 'Плавка')}${inp('f-xa', 'Партия')}</div>` +
     '<label class="block text-xs text-gray-600">Поставить на позицию № (остальные сдвинутся вниз)</label>' + inp('f-s', '', `type="number" inputmode="numeric" value="${next}"`) +
-    '<textarea id="f-nums" rows="4" placeholder="Номера: через пробел, запятую, с новой строки или диапазоном 5525-5530" class="w-full border-2 p-3 rounded-lg uppercase"></textarea><p id="f-prev" class="text-xs text-gray-500"></p>' +
+    '<textarea id="f-nums" rows="4" placeholder="Номера: через пробел, запятую, с новой строки или диапазоном 5525-5530" class="w-full border-2 p-3 rounded-xl uppercase font-num"></textarea><p id="f-prev" class="text-xs text-gray-500"></p>' +
     mb('sortsave', 'Добавить', 'bg-blue-600 text-white') + mb('close', 'Отмена', 'text-gray-500'));
 }
 document.addEventListener('input', e => {
@@ -751,7 +770,7 @@ async function sortSave() {
   if (!fresh.length) return toast('Все номера уже есть в смене' + (selId ? '. Для повтора выберите тип «Повтор»' : ''));
   let sid = selId, created = null;
   if (!sid) {
-    const { data, error } = await db.from('sortaments').insert({ shift_id: view.id, plavka: g('f-p'), diameter: g('f-d'), wall: g('f-w'), grade: g('f-g'), party: g('f-n'), special: $('f-sp').value }).select().single();
+    const { data, error } = await db.from('sortaments').insert({ shift_id: view.id, plavka: g('f-p'), diameter: g('f-d'), wall: g('f-w'), grade: g('f-g'), party: g('f-n'), special: 'curve' }).select().single();
     if (error) return toast(error.message); sid = created = data.id;
   }
   const so = selId ? sorts.find(x => x.id === selId) : null, xp = selId ? g('f-xp') : '', xa = selId ? g('f-xa') : '';
@@ -765,14 +784,6 @@ async function sortSave() {
 }
 
 // ===== Отчёт =====
-function statOf(arr, s) {
-  let bad = 0, both = 0, minus = 0, curved = 0, rp = 0, pb = 0; const cat = {};
-  arr.forEach(p => { const l = p.uzk_def !== 'N', m = p.uzk_minus != null; if (p.curved) curved++; if (p.kind === 'rep') rp++; if (p.kind === 'probe') pb++; if (l || m) bad++; if (l && m) both++; else if (l) cat[p.uzk_def] = (cat[p.uzk_def] || 0) + 1; else if (m) minus++; });
-  const n = arr.length, good = n - bad, parts = CATS.filter(k => cat[k]).map(k => k + ' ' + cat[k]); parts.push('S- ' + minus);
-  return [`${s.diameter} x ${s.wall} ${s.grade || ''}`.trim(), `Подано - ${n}${rp || pb ? ` (повторов ${rp}, проб ${pb})` : ''}`, `Отсортов - ${bad}`, `Годных - ${good} (${n ? Math.round(good / n * 100) : 0}%)`, parts.join(', '), `Совместных - ${both};`]
-    .concat(cols.curve ? [`Кривых - ${curved};`] : []).join('\n');
-}
-
 const mpdBad = v => v === H || v === V || v === 'ЗАК';
 const trub = n => n % 10 === 1 && n % 100 !== 11 ? 'труба' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'трубы' : 'труб';
 
@@ -825,20 +836,43 @@ const isRepP = p => p.kind === 'rep' || (PROBE_AS_REP && p.kind === 'probe');
 const pc1 = (a, b) => b ? (Math.round(a / b * 1000) / 10).toFixed(1) : '0.0';
 const nowHM = () => new Date(kNow()).toISOString().slice(11, 16);
 
-function uzkGrp(arr, cut) {
-  const n = arr.length, bad = arr.filter(isBad).length, ext = p => cut ? cutsOf(p) > 0 : !!p.curved;
+function uzkGrp(arr) {
+  const n = arr.length, bad = arr.filter(isBad).length;
+  const cutsCount = arr.reduce((a, p) => a + cutsOf(p), 0);
+  const ext = p => cutsOf(p) > 0 || !!p.curved;
   const reasons = p => [hasL(p, V), hasL(p, H), hasL(p, P), p.uzk_minus != null, ext(p)].filter(Boolean).length;
   const goodAll = arr.filter(p => !isBad(p) && !ext(p)).length;
-  return { n, bad, ok: n - bad, vp: arr.filter(p => hasL(p, V)).length, np: arr.filter(p => hasL(p, H)).length, pp: arr.filter(p => hasL(p, P)).length, s: arr.filter(p => p.uzk_minus != null).length,
-    extra: arr.filter(ext).length, cuts: cut ? arr.reduce((a, p) => a + cutsOf(p), 0) : 0, goodAll, badAll: n - goodAll, comb: arr.filter(p => reasons(p) >= 2).length };
+
+  return {
+    n, bad, ok: n - bad,
+    vp: arr.filter(p => hasL(p, V)).length,
+    np: arr.filter(p => hasL(p, H)).length,
+    pp: arr.filter(p => hasL(p, P)).length,
+    s: arr.filter(p => p.uzk_minus != null).length,
+    extra: arr.filter(ext).length,
+    cuts: cutsCount,
+    goodAll, badAll: n - goodAll,
+    comb: arr.filter(p => reasons(p) >= 2).length
+  };
 }
+
 function uzkBlock(s, arr) {
-  const cut = s.special === 'cut', rp = arr.filter(isRepP), F = uzkGrp(arr.filter(p => !p.kind), cut), R = uzkGrp(rp, cut);
+  const rp = arr.filter(isRepP), F = uzkGrp(arr.filter(p => !p.kind)), R = uzkGrp(rp);
   const final = rp.filter(p => FINAL_LETTERS.some(l => hasL(p, l)) || (FINAL_MINUS && p.uzk_minus != null)).length;
   const mk = arr.filter(p => p.kind === 'repm'), M = { n: mk.length, bad: mk.filter(p => mpdBad(p.mpd1_val) || mpdBad(p.mpd2_val)).length }; M.ok = M.n - M.bad;
-  return { label: `${s.diameter} x ${s.wall} ${s.grade || ''}`.trim(), tol: s.tol == null ? 12.5 : s.tol, cut, F, R, final, M, total: F.n + R.n + M.n, goodAll: F.goodAll + R.goodAll + M.ok, badAll: F.badAll + R.badAll + M.bad,
-    abs: arr.filter(p => !isBad(p) && cutsOf(p) === 0 && p.mpd1_val === 'N' && p.mpd2_val === 'N').length };
+  const totalCuts = F.cuts + R.cuts;
+  return {
+    label: `${s.diameter} x ${s.wall} ${s.grade || ''}`.trim(),
+    tol: s.tol == null ? 12.5 : s.tol,
+    cut: totalCuts > 0,
+    F, R, final, M,
+    total: F.n + R.n + M.n,
+    goodAll: F.goodAll + R.goodAll + M.ok,
+    badAll: F.badAll + R.badAll + M.bad,
+    abs: arr.filter(p => !isBad(p) && cutsOf(p) === 0 && p.mpd1_val === 'N' && p.mpd2_val === 'N').length
+  };
 }
+
 function uzkBlocks(arr, info) {
   const g = new Map();
   arr.forEach(p => { const s = info(p) || {}, k = [s.diameter, s.wall, s.grade].map(x => String(x || '').trim().toUpperCase()).join('|'); if (!g.has(k)) g.set(k, { s, arr: [] }); g.get(k).arr.push(p); });
@@ -909,16 +943,16 @@ async function shareImgs(arr, info, sh, at) {
 const reportText = (arr = getStatPipes()) => role() === 'mpd' ? mpdReport() : uzkText(uzkBlocks(arr, p => sortOf(p.sort_id)), view, nowHM());
 function rStat() {
   if (role() === 'mpd') {
-    $('v-stat').innerHTML = shiftBar() + (pipes.length ? `<pre class="bg-white rounded-xl p-4 shadow-sm whitespace-pre-wrap font-sans text-base" style="user-select:text">${esc(mpdReport())}</pre>` + mb('share', 'Поделиться', 'bg-blue-600 text-white') + mb('copy', 'Копировать', 'bg-gray-300 text-gray-800') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
+    $('v-stat').innerHTML = shiftBar() + (pipes.length ? `<pre class="bg-white rounded-2xl p-4 shadow-sm whitespace-pre-wrap font-sans text-base border border-slate-200/80 dark:border-slate-800" style="user-select:text">${esc(mpdReport())}</pre>` + mb('share', 'Поделиться', 'bg-blue-600 text-white') + mb('copy', 'Копировать', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
     return;
   }
 
   const activePipes = getStatPipes();
   const limitVal = statLimit !== null ? statLimit : pipes.length;
-  const ctrl = pipes.length ? `<div class="bg-white rounded-xl p-3 shadow-sm flex items-center justify-between gap-2"><span class="text-sm font-semibold text-slate-700">Труб в отчёте УЗК:</span><div class="flex items-center gap-1.5"><input id="stat-limit" type="number" min="1" max="${pipes.length}" value="${limitVal}" class="w-20 border-2 p-1.5 rounded-lg text-center font-bold text-base"><span class="text-xs text-gray-500">из ${pipes.length}</span>${statLimit !== null && statLimit < pipes.length ? `<button data-act="resetlimit" class="px-2 py-1 text-xs bg-gray-200 rounded">сброс</button>` : ''}</div></div>` : '';
+  const ctrl = pipes.length ? `<div class="bg-white rounded-2xl p-3 shadow-sm flex items-center justify-between gap-2 border border-slate-200/80 dark:border-slate-800"><span class="text-sm font-semibold text-slate-700 dark:text-slate-200">Труб в отчёте УЗК:</span><div class="flex items-center gap-1.5"><input id="stat-limit" type="number" min="1" max="${pipes.length}" value="${limitVal}" class="w-20 border-2 p-1.5 rounded-xl text-center font-bold text-base font-num"><span class="text-xs text-gray-500">из ${pipes.length}</span>${statLimit !== null && statLimit < pipes.length ? `<button data-act="resetlimit" class="px-2 py-1 text-xs bg-gray-200 dark:bg-slate-700 rounded-lg font-semibold">сброс</button>` : ''}</div></div>` : '';
 
   $('v-stat').innerHTML = shiftBar() + ctrl + (pipes.length ? '<div id="rep-imgs" class="space-y-3"></div>' + mb('shareimg', '📷 Отправить картинку (как в Excel)', 'bg-blue-600 text-white') +
-    `<pre class="bg-white rounded-xl p-4 shadow-sm whitespace-pre-wrap font-sans text-sm" style="user-select:text">${esc(reportText(activePipes))}</pre>` + mb('share', 'Поделиться текстом', 'bg-gray-300 text-gray-800') + mb('copy', 'Копировать текст', 'bg-gray-300 text-gray-800') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
+    `<pre class="bg-white rounded-2xl p-4 shadow-sm whitespace-pre-wrap font-sans text-sm border border-slate-200/80 dark:border-slate-800" style="user-select:text">${esc(reportText(activePipes))}</pre>` + mb('share', 'Поделиться текстом', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200') + mb('copy', 'Копировать текст', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
   if (!pipes.length) return;
 
   const cap = `Отчёт · смена ${letter(view.shift_date, view.shift_type)} · ${sDate(view)} ${view.shift_type === 'D' ? 'день' : 'ночь'}`;
@@ -928,7 +962,7 @@ function rStat() {
     if (!box || !box.isConnected) return;
     const i = document.createElement('img');
     i.src = URL.createObjectURL(bl);
-    i.className = 'w-full rounded-lg shadow';
+    i.className = 'w-full rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800';
     box.appendChild(i);
   }));
 }
@@ -947,21 +981,21 @@ async function archLoad() {
 function rArch() {
   const v = $('v-arch');
   if (arch.det) return rArchDet(v);
-  const chip = (k, val, txt) => `<button data-act="af" data-k="${k}" data-v="${val}" class="px-3 py-1 rounded-full text-sm ${arch[k] === val ? 'bg-blue-600 text-white' : 'bg-gray-200'}">${txt}</button>`;
-  let h = `<div class="bg-white rounded-xl p-3 shadow-sm space-y-2"><div class="grid grid-cols-2 gap-2"><input id="a-from" type="date" value="${arch.from}" class="border-2 p-2 rounded-lg"><input id="a-to" type="date" value="${arch.to}" class="border-2 p-2 rounded-lg"></div>
-    <input id="a-pl" placeholder="Плавка (часть номера)" value="${esc(arch.pl)}" class="w-full border-2 p-2 rounded-lg">
+  const chip = (k, val, txt) => `<button data-act="af" data-k="${k}" data-v="${val}" class="px-3 py-1 rounded-full text-sm font-medium ${arch[k] === val ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200 dark:bg-slate-700'}">${txt}</button>`;
+  let h = `<div class="bg-white rounded-2xl p-4 shadow-sm space-y-2 border border-slate-200/80 dark:border-slate-800"><div class="grid grid-cols-2 gap-2"><input id="a-from" type="date" value="${arch.from}" class="border-2 p-2 rounded-xl"><input id="a-to" type="date" value="${arch.to}" class="border-2 p-2 rounded-xl"></div>
+    <input id="a-pl" placeholder="Плавка (часть номера)" value="${esc(arch.pl)}" class="w-full border-2 p-2 rounded-xl font-num">
     <div class="flex flex-wrap gap-1 items-center"><span class="text-xs text-gray-500">Смена:</span>${chip('letter', '', 'Все')}${BR.slice().sort().map(l => chip('letter', l, l)).join('')}</div>
     <div class="flex flex-wrap gap-1 items-center"><span class="text-xs text-gray-500">Время:</span>${chip('type', '', 'Все')}${chip('type', 'D', '☀️ День')}${chip('type', 'N', '🌙 Ночь')}</div>
-    <div class="flex gap-2"><select id="a-sort" class="flex-1 border-2 p-2 rounded-lg"><option value="date">Сортировка: по дате</option><option value="total">по количеству подано</option><option value="pct">по % брака</option></select></div>
+    <div class="flex gap-2"><select id="a-sort" class="flex-1 border-2 p-2 rounded-xl"><option value="date">Сортировка: по дате</option><option value="total">по количеству подано</option><option value="pct">по % брака</option></select></div>
     ${mb('aload', 'Показать', 'bg-blue-600 text-white')}</div>`;
   if (arch.rows) {
     let rows = arch.rows.filter(r => (!arch.letter || letter(r.shift_date, r.shift_type) === arch.letter) && (!arch.type || r.shift_type === arch.type));
     if (arch.sort === 'total') rows = rows.slice().sort((a, b) => b.total - a.total); else if (arch.sort === 'pct') rows = rows.slice().sort((a, b) => pct(b.bad, b.total) - pct(a.bad, a.total));
     const g = {}; rows.forEach(r => { const l = letter(r.shift_date, r.shift_type), x = g[l] = g[l] || { n: 0, t: 0, b: 0, z: 0 }; x.n++; x.t += r.total; x.b += r.bad; x.z += r.zak; });
     const ks = Object.keys(g).sort(), mt = Math.max(...ks.map(k => g[k].t), 0), mp = Math.max(...ks.map(k => pct(g[k].b, g[k].t)), 0);
-    h += ks.length ? `<div class="bg-white rounded-xl p-3 shadow-sm overflow-x-auto"><h3 class="font-bold mb-1">Сравнение смен (бригад)</h3><table class="w-full text-sm text-center"><tr class="text-gray-500 text-xs"><td>Смена</td><td>Смен</td><td>Подано</td><td>Брак</td><td>%</td><td>ЗАК</td></tr>` +
-      ks.map(k => { const x = g[k], p = pct(x.b, x.t); return `<tr class="border-t"><td class="font-black">${k}</td><td>${x.n}</td><td>${x.t}${x.t === mt && ks.length > 1 ? ' 🏆' : ''}</td><td>${x.b}</td><td>${p}${p === mp && mp > 0 && ks.length > 1 ? ' ⚠️' : ''}</td><td>${x.z}</td></tr>`; }).join('') + '</table><div class="text-xs text-gray-500 mt-1">🏆 больше всего подано · ⚠️ выше % брака (УЗК: отсорт + минус)</div></div>' : '';
-    h += rows.map(r => `<button data-act="aopen" data-id="${r.shift_id}" data-d="${r.shift_date}" data-t="${r.shift_type}" class="w-full text-left bg-white rounded-xl p-3 shadow-sm"><div class="font-bold">${sTitle(r)}</div><div class="text-sm text-gray-600">подано ${r.total} · брак ${r.bad} (${pct(r.bad, r.total)}%) · S- ${r.minus} · ЗАК ${r.zak}</div></button>`).join('') || '<p class="text-center text-gray-400 py-4">Нет смен по фильтру</p>';
+    h += ks.length ? `<div class="bg-white rounded-2xl p-4 shadow-sm overflow-x-auto border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-1">Сравнение смен (бригад)</h3><table class="w-full text-sm text-center"><tr class="text-gray-500 text-xs"><td>Смена</td><td>Смен</td><td>Подано</td><td>Брак</td><td>%</td><td>ЗАК</td></tr>` +
+      ks.map(k => { const x = g[k], p = pct(x.b, x.t); return `<tr class="border-t"><td class="font-black">${k}</td><td>${x.n}</td><td class="font-num">${x.t}${x.t === mt && ks.length > 1 ? ' 🏆' : ''}</td><td class="font-num">${x.b}</td><td class="font-num">${p}${p === mp && mp > 0 && ks.length > 1 ? ' ⚠️' : ''}</td><td class="font-num">${x.z}</td></tr>`; }).join('') + '</table><div class="text-xs text-gray-500 mt-1">🏆 больше всего подано · ⚠️ выше % брака (УЗК: отсорт + минус)</div></div>' : '';
+    h += rows.map(r => `<button data-act="aopen" data-id="${r.shift_id}" data-d="${r.shift_date}" data-t="${r.shift_type}" class="w-full text-left bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><div class="font-bold">${sTitle(r)}</div><div class="text-sm text-gray-600 dark:text-slate-300 font-num">подано ${r.total} · брак ${r.bad} (${pct(r.bad, r.total)}%) · S- ${r.minus} · ЗАК ${r.zak}</div></button>`).join('') || '<p class="text-center text-gray-400 py-4">Нет смен по фильтру</p>';
   } else h += '<p class="text-center text-gray-400 py-4">Задайте фильтры и нажмите «Показать»</p>';
   v.innerHTML = h; if ($('a-sort')) $('a-sort').value = arch.sort;
 }
@@ -974,20 +1008,33 @@ function rArchDet(v) {
   const { sh, rows } = arch.det, q = arch.q.toUpperCase();
   const f = rows.filter(p => !q || p.pipe_number.includes(q) || [p.uzk_by, p.added_by, p.mpd1_by, p.mpd2_by].some(x => x && x.toUpperCase().includes(q)));
   const mr = (n, p) => `<div>МПД ${n}: <b>${esc(mLab(p['mpd' + n + '_val']))}</b> <span class="text-gray-500">— ${esc(p['mpd' + n + '_by'] || '—')} ${hhmm(p['mpd' + n + '_at'])}</span></div>`;
-  v.innerHTML = `<div class="flex gap-2">${mb('aback', '‹ Назад', 'bg-gray-300 text-gray-800 !py-2 !text-base')}${mb('ashare', 'Отчёт', 'bg-blue-600 text-white !py-2 !text-base')}${mb('ashareimg', '📷', 'bg-emerald-600 text-white !py-2 !text-base')}${role() === 'admin' ? mb('admshift', '🗑', 'bg-red-600 text-white !py-2 !text-base') : ''}</div><div class="font-bold px-1">${sTitle(sh)}</div>
-    <input id="a-q" placeholder="Поиск: номер трубы или имя" value="${esc(arch.q)}" class="w-full border-2 p-2 rounded-lg">` +
-    f.map(p => { const s = p.sortaments || {}; return `<div class="bg-white rounded-lg p-2 shadow-sm text-sm"><div class="flex justify-between"><b>${p.seq}. ${esc(p.pipe_number)}</b><span class="text-gray-500">${esc((p.plavka || s.plavka) ? 'пл. ' + (p.plavka || s.plavka) : '')}${p.party ? ' п.' + esc(p.party) : ''}${p.kind ? ' · ' + ({ rep: 'повтор', probe: 'проба', repm: 'повтор МПД' }[p.kind]) : ''} ${esc(s.diameter || '')}x${esc(s.wall || '')}</span></div>
+  v.innerHTML = `<div class="flex gap-2">${mb('aback', '‹ Назад', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !py-2 !text-base')}${mb('ashare', 'Отчёт', 'bg-blue-600 text-white !py-2 !text-base')}${mb('ashareimg', '📷', 'bg-emerald-600 text-white !py-2 !text-base')}${role() === 'admin' ? mb('admshift', '🗑', 'bg-red-600 text-white !py-2 !text-base') : ''}</div><div class="font-bold px-1">${sTitle(sh)}</div>
+    <input id="a-q" placeholder="Поиск: номер трубы или имя" value="${esc(arch.q)}" class="w-full border-2 p-2 rounded-xl font-num">` +
+    f.map(p => { const s = p.sortaments || {}; return `<div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200/80 dark:border-slate-800 text-sm"><div class="flex justify-between"><b class="font-num text-base">${p.seq}. ${esc(p.pipe_number)}</b><span class="text-gray-500 font-num">${esc((p.plavka || s.plavka) ? 'пл. ' + (p.plavka || s.plavka) : '')}${p.party ? ' п.' + esc(p.party) : ''}${p.kind ? ' · ' + ({ rep: 'повтор', probe: 'проба', repm: 'повтор МПД' }[p.kind]) : ''} ${esc(s.diameter || '')}x${esc(s.wall || '')}</span></div>
       <div>УЗК: <b>${esc(uLab(p))}</b>${p.uzk_minus != null ? ' · <b>' + esc(isOtk() ? 'S-' : 'S- ' + p.uzk_minus) + '</b>' : ''} <span class="text-gray-500">— ${esc(p.uzk_by || p.added_by || '—')} ${hhmm(p.uzk_at)}</span></div>${mr(1, p)}${mr(2, p)}</div>`; }).join('');
 }
 document.addEventListener('input', e => { if (e.target.id === 'a-q') { arch.q = e.target.value; const pos = e.target.selectionStart; rArchDet($('v-arch')); const n = $('a-q'); n.focus(); n.setSelectionRange(pos, pos); } });
 
 // ===== Чат =====
-function layoutVars() { const r = document.documentElement.style; r.setProperty('--hh', $('hdrbar').offsetHeight + 'px'); r.setProperty('--nh', $('nav').offsetHeight + 'px'); }
+function layoutVars() { const r = document.documentElement.style; r.setProperty('--hh', $('hdrbar').offsetHeight + 'px'); r.setProperty('--nh', ($('nav').offsetHeight || 58) + 16 + 'px'); }
 function rChat() {
   const v = $('v-chat'); layoutVars();
-  if (!$('chat-in')) v.innerHTML = '<div id="chat-wrap" class="bg-gray-100"><div id="chat-msgs" class="space-y-2 p-2"></div><div id="chat-form" class="bg-gray-100 border-t p-2"><div class="max-w-md mx-auto flex gap-2"><input id="chat-in" type="text" enterkeyhint="send" autocapitalize="sentences" autocomplete="off" maxlength="1000" placeholder="Сообщение" class="flex-1 min-w-0 border-2 p-3 rounded-lg text-base"><button data-act="send" class="px-4 bg-blue-600 text-white font-bold rounded-lg">➤</button></div></div></div>';
+  if (!$('chat-in')) v.innerHTML = '<div id="chat-wrap" class="bg-gray-100 dark:bg-slate-900"><div id="chat-msgs" class="space-y-2 p-2"></div><div id="chat-form" class="bg-gray-100 dark:bg-slate-900 border-t p-2"><div class="max-w-md mx-auto flex gap-2"><input id="chat-in" type="text" enterkeyhint="send" autocapitalize="sentences" autocomplete="off" maxlength="1000" placeholder="Сообщение" class="flex-1 min-w-0 border-2 p-3 rounded-xl text-base"><button data-act="send" class="px-4 bg-blue-600 text-white font-bold rounded-xl">➤</button></div></div></div>';
   const m = $('chat-msgs'), first = !m.dataset.init, near = m.scrollHeight - m.scrollTop - m.clientHeight < 140;
-  m.innerHTML = msgs.map(x => { const me = x.user_id === ses.uid; return `<div class="flex ${me ? 'justify-end' : ''} gap-2"><div class="max-w-[80%] rounded-xl p-2 ${me ? 'bg-blue-100' : 'bg-white'} shadow-sm"><div class="text-xs text-gray-500">${esc(x.avatar || '')} <b>${esc(x.name)}</b> · ${hhmm(x.created_at)}</div><div class="whitespace-pre-wrap break-words">${esc(x.text)}</div></div></div>`; }).join('') || '<p class="text-center text-gray-400 py-8">Сообщений пока нет</p>';
+  
+  m.innerHTML = msgs.map(x => {
+    const me = x.user_id === ses.uid, canDel = me || role() === 'admin';
+    return `<div class="flex ${me ? 'justify-end' : ''} gap-2">
+      <div class="max-w-[80%] rounded-2xl p-2.5 ${me ? 'bg-blue-600 text-white' : 'bg-white dark:bg-slate-800'} shadow-sm relative">
+        <div class="flex items-center justify-between gap-2 text-xs ${me ? 'text-blue-100' : 'text-gray-500'} mb-0.5">
+          <span>${esc(x.avatar || '')} <b>${esc(x.name)}</b> · ${hhmm(x.created_at)}</span>
+          ${canDel ? `<button data-act="msgdel" data-id="${x.id}" class="${me ? 'text-blue-200 hover:text-white' : 'text-red-500 hover:text-red-700'} font-bold px-1" title="Удалить">✕</button>` : ''}
+        </div>
+        <div class="whitespace-pre-wrap break-words">${esc(x.text)}</div>
+      </div>
+    </div>`;
+  }).join('') || '<p class="text-center text-gray-400 py-8">Сообщений пока нет</p>';
+  
   m.dataset.init = '1'; if (first || near) m.scrollTop = m.scrollHeight;
 }
 async function sendMsg() {
@@ -1008,26 +1055,26 @@ function alertStatusText() {
 function rSet() {
   const ck = (k, n) => `<label class="flex items-center gap-3 py-2"><input type="checkbox" data-col="${k}" ${cols[k] ? 'checked' : ''} class="w-6 h-6"> ${n}</label>`;
   const adm = role() === 'admin';
-  $('v-set').innerHTML = `<div class="bg-white rounded-xl p-4 shadow-sm"><h3 class="font-bold mb-1">Показывать колонки (на этом телефоне)</h3>${ck('uzk', 'УЗК — отсорт')}${ck('minus', 'УЗК — минус (стенка)')}${ck('mpd', 'МПД')}${ck('curve', 'Кривая / подрез')}</div>
-  <div class="bg-white rounded-xl p-4 shadow-sm"><h3 class="font-bold mb-2">Режим</h3><div class="grid grid-cols-3 gap-1 text-center text-sm">${[['auto', '🌓 Авто'], ['day', '☀️ День'], ['night', '🌙 Ночь']].map(([k, n]) => `<button data-act="themeset" data-v="${k}" class="py-2 rounded ${theme === k ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200'}">${n}</button>`).join('')}</div><p class="text-xs text-gray-500 mt-1">Авто: тёмная тема в ночную смену (19–07)</p></div>
-  <div class="bg-white rounded-xl p-4 shadow-sm"><h3 class="font-bold mb-1">🚨 Воздушная тревога (Дніпро)</h3>
+  $('v-set').innerHTML = `<div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-1">Показывать колонки (на этом телефоне)</h3>${ck('uzk', 'УЗК — отсорт')}${ck('minus', 'УЗК — минус (стенка)')}${ck('mpd', 'МПД')}${ck('curve', 'Кривая')}</div>
+  <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-2">Режим</h3><div class="grid grid-cols-3 gap-1 text-center text-sm bg-slate-200 dark:bg-slate-800 p-1 rounded-xl">${[['auto', '🌓 Авто'], ['day', '☀️ День'], ['night', '🌙 Ночь']].map(([k, n]) => `<button data-act="themeset" data-v="${k}" class="py-2 rounded-lg font-medium transition-all ${theme === k ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-700 dark:text-slate-300'}">${n}</button>`).join('')}</div><p class="text-xs text-gray-500 mt-1">Авто: тёмная тема в ночную смену (19–07)</p></div>
+  <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-1">🚨 Воздушная тревога (Дніпро)</h3>
     <label class="flex items-center gap-3 py-2"><input type="checkbox" data-alerts="1" ${alertsOn() ? 'checked' : ''} class="w-6 h-6"> Показывать баннер на 10 секунд</label>
-    <p id="alert-status" class="text-xs text-gray-500">${alertStatusText()}</p>${mb('alerttest', 'Проверить баннер', 'bg-gray-300 text-gray-800 !text-base')}
+    <p id="alert-status" class="text-xs text-gray-500">${alertStatusText()}</p>${mb('alerttest', 'Проверить баннер', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !text-base')}
     <p class="text-xs text-gray-500 mt-1">Неофициальный источник (alerts.in.ua), задержка до 1–2 минут. Не заменяет сирены и официальные каналы.</p></div>
-  <div class="bg-white rounded-xl p-4 shadow-sm"><h3 class="font-bold mb-1">🔔 Уведомления (работа в фоне)</h3><p id="push-status" class="text-sm">${pushStatusText()}</p>
-    ${localStorage.getItem('pushOn') === '1' ? mb('pushoff', 'Отключить уведомления', 'bg-gray-300 text-gray-800 !text-base') + mb('pushtest', 'Прислать тестовое уведомление', 'bg-gray-200 text-gray-800 !text-base') : mb('pushon', 'Включить уведомления', 'bg-blue-600 text-white !text-base')}
+  <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-1">🔔 Уведомления (работа в фоне)</h3><p id="push-status" class="text-sm">${pushStatusText()}</p>
+    ${localStorage.getItem('pushOn') === '1' ? mb('pushoff', 'Отключить уведомления', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !text-base') + mb('pushtest', 'Прислать тестовое уведомление', 'bg-gray-200 dark:bg-slate-800 text-gray-800 dark:text-slate-200 !text-base') : mb('pushon', 'Включить уведомления', 'bg-blue-600 text-white !text-base')}
     <p class="text-xs text-gray-500 mt-1">Уведомление приходит в шторку телефона, даже если приложение свёрнуто или закрыто.</p></div>
   ${lookHTML()}
-  <div class="bg-white rounded-xl p-4 shadow-sm text-sm space-y-1"><div>${esc(ses.avatar)} <b>${esc(ses.name)}</b> · ${RN[ses.role]}${ses.pin ? ' · 🔒' : ''}</div></div>` +
-    (adm ? '' : mb('pin', ses.pin ? 'Изменить / убрать пароль учётки' : 'Защитить учётку паролем', 'bg-gray-300 text-gray-800')) + mb('logout', adm ? 'Выйти' : 'Сменить пользователя / роль', 'bg-gray-300 text-gray-800') +
+  <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 text-sm space-y-1"><div>${esc(ses.avatar)} <b>${esc(ses.name)}</b> · ${RN[ses.role]}${ses.pin ? ' · 🔒' : ''}</div></div>` +
+    (adm ? '' : mb('pin', ses.pin ? 'Изменить / убрать пароль учётки' : 'Защитить учётку паролем', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200')) + mb('logout', adm ? 'Выйти' : 'Сменить пользователя / роль', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200') +
     (adm ? '' : mb('delme', 'Удалить мою учётную запись', 'bg-red-100 text-red-700'));
 }
 async function rAdmin() {
   const [{ data: ex }] = await Promise.all([db.rpc('ws_exists'), loadUsers()]);
   $('v-admin').innerHTML = card('Пароль цеха', `<p class="text-sm">${ex ? '✅ задан' : '⚠️ не задан — сотрудники не смогут войти'}</p>` + mb('admwsform', ex ? 'Сменить пароль цеха' : 'Задать пароль цеха', 'bg-blue-600 text-white !text-base')) +
-    card('Учётные записи (' + st.users.length + ')', st.users.map(u => `<div class="flex items-center gap-2 py-1 border-b"><span class="flex-1 break-all">${esc(u.avatar)} <b>${esc(u.name)}</b> ${u.has_pin ? '🔒' : ''}</span>${u.has_pin ? `<button data-act="admreset" data-id="${u.id}" class="px-3 py-2 bg-gray-200 rounded-lg text-sm">🔑 сброс</button>` : ''}<button data-act="admrel" data-id="${u.id}" class="px-3 py-2 bg-gray-200 rounded-lg text-sm" title="Освободить вход">🔓</button><button data-act="admdel" data-id="${u.id}" class="px-3 py-2 bg-red-100 text-red-700 rounded-lg text-sm">🗑</button></div>`).join('') || '<p class="text-gray-400 text-sm">Пока нет пользователей</p>') +
+    card('Учётные записи (' + st.users.length + ')', st.users.map(u => `<div class="flex items-center gap-2 py-1 border-b"><span class="flex-1 break-all">${esc(u.avatar)} <b>${esc(u.name)}</b> ${u.has_pin ? '🔒' : ''}</span>${u.has_pin ? `<button data-act="admreset" data-id="${u.id}" class="px-3 py-2 bg-gray-200 dark:bg-slate-700 rounded-xl text-sm">🔑 сброс</button>` : ''}<button data-act="admrel" data-id="${u.id}" class="px-3 py-2 bg-gray-200 dark:bg-slate-700 rounded-xl text-sm" title="Освободить вход">🔓</button><button data-act="admdel" data-id="${u.id}" class="px-3 py-2 bg-red-100 text-red-700 rounded-xl text-sm">🗑</button></div>`).join('') || '<p class="text-gray-400 text-sm">Пока нет пользователей</p>') +
     card('Архив смен', '<p class="text-sm text-gray-600">Две последние смены (текущая и прошлая) не удаляются.</p>' + inp('ar-before', 'Удалить смены раньше даты', `type="date" value="${addDays(curKey().date, -180)}"`) + mb('admarch', 'Удалить смены раньше даты', 'bg-red-100 text-red-700 !text-base') + mb('admarchall', 'Удалить весь архив', 'bg-red-600 text-white !text-base')) +
-    card('Пароль администратора', inp('ap-old', 'Текущий пароль', 'type="password"') + inp('ap-new', 'Новый пароль', 'type="password"') + mb('admpass', 'Изменить', 'bg-gray-300 text-gray-800 !text-base')) +
+    card('Пароль администратора', inp('ap-old', 'Текущий пароль', 'type="password"') + inp('ap-new', 'Новый пароль', 'type="password"') + mb('admpass', 'Изменить', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !text-base')) +
     mb('admclear', 'Очистить чат', 'bg-red-600 text-white !text-base');
 }
 function pinModal() {
@@ -1058,15 +1105,15 @@ function applyLook() {
   const calm = !ses.uid || ['chat', 'set', 'cal', 'admin'].includes(tab);
   const key = !ses.uid ? (look.wp === 'none' ? 'none' : 'ind') : look.wp;
   let img = '';
-  if (calm && key === 'photo') { const p = localStorage.getItem('wpimg'); if (p) { const o = b.classList.contains('dark') ? '11,18,32,.7' : '255,255,255,.62'; img = `linear-gradient(rgba(${o}),rgba(${o})),url("${p}")`; } }
+  if (calm && key === 'photo') { const p = localStorage.getItem('wpimg'); if (p) { const o = b.classList.contains('dark') ? '9,13,22,.7' : '255,255,255,.62'; img = `linear-gradient(rgba(${o}),rgba(${o})),url("${p}")`; } }
   else if (calm && IMGS[key]) img = `url("${IMGS[key]}")`;
   else if (calm && WPS[key]) img = svgUrl(WPS[key]);
   b.style.backgroundImage = img; b.style.backgroundAttachment = 'fixed'; b.style.backgroundPosition = 'center';
   b.style.backgroundSize = (key === 'photo' || IMGS[key]) ? 'cover' : key === 'plate' ? '80px' : '160px'; b.classList.toggle('wp', !!img);
 }
-const lookHTML = () => `<div class="bg-white rounded-xl p-4 shadow-sm"><h3 class="font-bold mb-2">🎨 Оформление</h3><div class="flex gap-3 mb-2">${Object.entries(ACC).map(([k, c]) => `<button data-act="acc" data-v="${k}" class="w-9 h-9 rounded-full ${look.acc === k ? 'ring-4 ring-offset-2 ring-gray-400' : ''}" style="background:${c}"></button>`).join('')}</div>
-  <div class="flex flex-wrap gap-1 text-sm">${[['none', 'Без обоев'], ['ind', 'Индустрия'], ['fun', 'Монстрики'], ['coffee', 'Кофе'], ['pipes', 'Трубы'], ['waves', 'Волны'], ['plate', 'Металл'], ['photo', 'Своё фото']].map(([k, n]) => `<button data-act="wp" data-v="${k}" class="px-3 py-2 rounded-lg ${look.wp === k ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200'}">${n}</button>`).join('')}</div>
-  <label class="block mt-2 text-sm text-center py-2 bg-gray-200 rounded-lg cursor-pointer">📷 Выбрать фото для обоев<input id="wp-file" type="file" accept="image/*" class="hidden"></label>
+const lookHTML = () => `<div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-2">🎨 Оформление</h3><div class="flex gap-3 mb-2">${Object.entries(ACC).map(([k, c]) => `<button data-act="acc" data-v="${k}" class="w-9 h-9 rounded-full ${look.acc === k ? 'ring-4 ring-offset-2 ring-gray-400' : ''}" style="background:${c}"></button>`).join('')}</div>
+  <div class="flex flex-wrap gap-1 text-sm">${[['none', 'Без обоев'], ['ind', 'Индустрия'], ['fun', 'Монстрики'], ['coffee', 'Кофе'], ['pipes', 'Трубы'], ['waves', 'Волны'], ['plate', 'Металл'], ['photo', 'Своё фото']].map(([k, n]) => `<button data-act="wp" data-v="${k}" class="px-3 py-2 rounded-xl ${look.wp === k ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200 dark:bg-slate-700'}">${n}</button>`).join('')}</div>
+  <label class="block mt-2 text-sm text-center py-2 bg-gray-200 dark:bg-slate-700 rounded-xl font-bold cursor-pointer">📷 Выбрать фото для обоев<input id="wp-file" type="file" accept="image/*" class="hidden"></label>
   <p class="text-xs text-gray-500 mt-1">Своё фото хранится только на этом телефоне.</p></div>`;
 document.addEventListener('change', async e => {
   if (e.target.id === 'wp-file' && e.target.files[0]) {
@@ -1125,13 +1172,13 @@ async function calLoad() {
 function rCal(noLoad) {
   if (!cal.m) cal.m = todayK().slice(0, 7); if (!cal.fresh && !noLoad) calLoad();
   const r = calRange(), pad = (new Date(Date.UTC(r.y, r.m - 1, 1)).getUTCDay() + 6) % 7, td = todayK(), draw = cal.mode === 'draw';
-  const chip = (act, v, txt, on, cls) => `<button data-act="${act}" data-v="${v}" class="px-3 py-2 rounded-lg text-sm ${on ? (cls || 'bg-blue-600') + ' text-white font-bold' : 'bg-gray-200'}">${txt}</button>`;
+  const chip = (act, v, txt, on, cls) => `<button data-act="${act}" data-v="${v}" class="px-3 py-2 rounded-xl text-sm ${on ? (cls || 'bg-blue-600') + ' text-white font-bold' : 'bg-gray-200 dark:bg-slate-700'}">${txt}</button>`;
   let cells = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(x => `<div class="text-center text-xs text-gray-500">${x}</div>`).join('') + '<div></div>'.repeat(pad);
   for (let n = 1; n <= r.last; n++) {
     const d = `${cal.m}-${String(n).padStart(2, '0')}`, mine = cal.abs.find(a => a.day === d && a.user_id === ses.uid), oth = cal.abs.filter(a => a.day === d && a.user_id !== ses.uid);
-    cells += `<div data-day="${d}" class="relative h-14 rounded-lg border text-center leading-tight ${mine ? KC[mine.kind] + ' text-white' : 'bg-white'} ${d === td ? 'ring-2 ring-blue-500' : ''}"><div class="font-bold text-xs">${n}</div><div class="text-[9px] opacity-80">☀${letter(d, 'D')} 🌙${letter(d, 'N')}</div><div class="text-[10px] leading-none">${oth.slice(0, 3).map(a => esc(a.avatar || '👤')).join('')}${oth.length > 3 ? '+' + (oth.length - 3) : ''}</div>${cal.notes[d] ? '<span class="absolute top-0 right-0.5 text-[9px]">💬</span>' : ''}</div>`;
+    cells += `<div data-day="${d}" class="relative h-14 rounded-xl border text-center leading-tight ${mine ? KC[mine.kind] + ' text-white' : 'bg-white dark:bg-slate-800'} ${d === td ? 'ring-2 ring-blue-500' : ''}"><div class="font-bold text-xs">${n}</div><div class="text-[9px] opacity-80">☀${letter(d, 'D')} 🌙${letter(d, 'N')}</div><div class="text-[10px] leading-none">${oth.slice(0, 3).map(a => esc(a.avatar || '👤')).join('')}${oth.length > 3 ? '+' + (oth.length - 3) : ''}</div>${cal.notes[d] ? '<span class="absolute top-0 right-0.5 text-[9px]">💬</span>' : ''}</div>`;
   }
-  $('v-cal').innerHTML = `<div class="flex items-center justify-between bg-white rounded-xl p-2 shadow-sm"><button data-act="cprev" class="px-4 py-2 text-xl">‹</button><b>${MN[r.m - 1]} ${r.y}</b><button data-act="cnext" class="px-4 py-2 text-xl">›</button></div>
+  $('v-cal').innerHTML = `<div class="flex items-center justify-between bg-white dark:bg-slate-800 rounded-2xl p-2 shadow-sm border border-slate-200/80 dark:border-slate-800"><button data-act="cprev" class="px-4 py-2 text-xl font-bold">‹</button><b>${MN[r.m - 1]} ${r.y}</b><button data-act="cnext" class="px-4 py-2 text-xl font-bold">›</button></div>
     <div class="flex gap-1">${chip('cmode', 'view', '👁 Смотреть', !draw)}${chip('cmode', 'draw', '✏️ Отмечать себя', draw)}</div>
     ${draw ? `<div class="flex flex-wrap gap-1">${['vac', 'donor', 'sick'].map(k => chip('ckind', k, KN[k], cal.kind === k, KC[k])).join('')}${chip('ckind', 'erase', '🧽 Стереть', cal.kind === 'erase', 'bg-slate-600')}</div><p class="text-xs text-gray-500">Проведите пальцем по клеткам.</p>` : ''}
     <div id="cal-grid" class="grid grid-cols-7 gap-1" style="touch-action:${draw ? 'none' : 'pan-y'}">${cells}</div>`;
@@ -1153,8 +1200,8 @@ async function calDay(d) {
   cal.file = null; cal.day = d;
   modal(`<h3 class="font-bold text-center text-lg">${fd(d)} · ☀️ ${letter(d, 'D')} 🌙 ${letter(d, 'N')}</h3>` +
     (ab.length ? ab.map(a => `<div class="text-sm">${esc(a.avatar || '')} <b>${esc(a.name)}</b> — ${KN[a.kind]}</div>`).join('') : '<p class="text-sm text-gray-500">Никто не отмечен</p>') +
-    '<div class="border-t pt-2 space-y-2">' + ((data || []).map(n => `<div class="text-sm bg-gray-100 rounded-lg p-2"><div class="text-xs text-gray-500">${esc(n.avatar || '')} <b>${esc(n.name)}</b> · ${hhmm(n.created_at)}${n.user_id === ses.uid ? ` <button data-act="ndel" data-id="${n.id}" data-p="${esc(n.photo || '')}" class="text-red-600">удалить</button>` : ''}</div>${n.text ? `<div class="whitespace-pre-wrap break-words">${esc(n.text)}</div>` : ''}${n.photo ? `<a href="${url(n.photo)}" target="_blank"><img src="${url(n.photo)}" loading="lazy" class="mt-1 rounded-lg max-h-48"></a>` : ''}</div>`).join('') || '<p class="text-xs text-gray-400">Комментариев нет</p>') + '</div>' +
-    `<textarea id="n-text" rows="2" maxlength="500" placeholder="Комментарий" class="w-full border-2 p-2 rounded-lg"></textarea><div class="flex gap-2"><label class="flex-1 py-3 text-center bg-gray-200 rounded-xl font-bold cursor-pointer"><span id="n-file-l">📷 Фото</span><input id="n-file" type="file" accept="image/*" class="hidden"></label>${mb('nsend', 'Отправить', 'bg-blue-600 text-white !text-base').replace('w-full', 'flex-1')}</div>` + mb('close', 'Закрыть', 'text-gray-500'));
+    '<div class="border-t pt-2 space-y-2">' + ((data || []).map(n => `<div class="text-sm bg-gray-100 dark:bg-slate-800 rounded-xl p-2.5"><div class="text-xs text-gray-500">${esc(n.avatar || '')} <b>${esc(n.name)}</b> · ${hhmm(n.created_at)}${n.user_id === ses.uid ? ` <button data-act="ndel" data-id="${n.id}" data-p="${esc(n.photo || '')}" class="text-red-600 font-bold">удалить</button>` : ''}</div>${n.text ? `<div class="whitespace-pre-wrap break-words mt-0.5">${esc(n.text)}</div>` : ''}${n.photo ? `<a href="${url(n.photo)}" target="_blank"><img src="${url(n.photo)}" loading="lazy" class="mt-1 rounded-xl max-h-48"></a>` : ''}</div>`).join('') || '<p class="text-xs text-gray-400">Комментариев нет</p>') + '</div>' +
+    `<textarea id="n-text" rows="2" maxlength="500" placeholder="Комментарий" class="w-full border-2 p-2 rounded-xl"></textarea><div class="flex gap-2"><label class="flex-1 py-3 text-center bg-gray-200 dark:bg-slate-700 rounded-xl font-bold cursor-pointer"><span id="n-file-l">📷 Фото</span><input id="n-file" type="file" accept="image/*" class="hidden"></label>${mb('nsend', 'Отправить', 'bg-blue-600 text-white !text-base').replace('w-full', 'flex-1')}</div>` + mb('close', 'Закрыть', 'text-gray-500'));
 }
 
 // ===== Push-уведомления и Баннеры =====
@@ -1197,7 +1244,7 @@ let brakT = null;
 function brakNotice(seq, num, id) {
   buzz([300, 120, 300]);
   if (document.hidden) return localNotify('🔴 БРАК!', `№${seq} · труба ${num}`, 'brak-' + id);
-  const b = $('brak'); b.innerHTML = `<div class="font-bold text-xl">№${seq}</div><div class="text-sm opacity-80">труба ${esc(num)}</div><div class="text-5xl font-black text-red-600 leading-tight">БРАК!</div>`;
+  const b = $('brak'); b.innerHTML = `<div class="font-bold text-xl font-num">№${seq}</div><div class="text-sm opacity-80 font-num">труба ${esc(num)}</div><div class="text-5xl font-black text-red-600 leading-tight">БРАК!</div>`;
   b.classList.remove('hidden'); clearTimeout(brakT); brakT = setTimeout(() => b.classList.add('hidden'), 6000);
 }
 const BANS = [['🍽', 'ОБЕД'], ['🏁', 'ПОСЛЕДНЯЯ ТРУБА'], ['☕', 'ПЕРЕРЫВ'], ['⏹', 'КОНЕЦ СМЕНЫ']];
@@ -1349,6 +1396,13 @@ document.addEventListener('click', async e => {
     case 'ashare': return share(uzkText(uzkBlocks(arch.det.rows, p => p.sortaments), arch.det.sh, arch.det.sh.shift_type === 'D' ? '19:00' : '07:00'), false);
     case 'ashareimg': return shareImgs(arch.det.rows, p => p.sortaments, arch.det.sh, arch.det.sh.shift_type === 'D' ? '19:00' : '07:00');
     case 'send': return sendMsg();
+    case 'msgdel': {
+      if (!confirm('Удалить сообщение?')) return;
+      const { error } = await db.from('messages').delete().eq('id', d.id);
+      if (error) return toast(error.message);
+      msgs = msgs.filter(m => m.id !== d.id);
+      return rChat();
+    }
     case 'pin': return pinModal();
     case 'pinsave': { const { data, error } = await db.rpc('set_pin', { p_id: ses.uid, p_new: $('p-new').value, p_old: $('p-old') ? $('p-old').value : '' }); if (error) return toast(error.message); if (!data) return toast('Неверный текущий пароль'); ses.pin = !!$('p-new').value; saveS(); closeM(); toast(ses.pin ? 'Пароль установлен' : 'Пароль убран'); return render(true); }
   }
