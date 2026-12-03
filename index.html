@@ -73,8 +73,6 @@
   body.dark .bg-fuchsia-100 { background: #701a75; } body.dark .text-fuchsia-700 { color: #f0abfc; }
   body.dark .bg-purple-100 { background: #3b0764; } body.dark .text-purple-700 { color: #d8b4fe; }
   body.wp #chat-wrap { background: transparent; }
-  body.mini #hdrbar, body.mini #nav, body.mini #app, body.mini #selbar, body.mini #jump, body.mini #err-box, body.mini #chat-wrap { display: none !important; }
-  body.mini { padding-bottom: 0 !important; background-image: none !important; }
   body.kb #nav { opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
   #chat-wrap { position: fixed; left: 0; right: 0; top: var(--hh, 52px); bottom: var(--nh, 70px); display: flex; flex-direction: column; z-index: 5; }
   #chat-msgs { flex: 1; overflow-y: auto; width: 100%; max-width: 28rem; margin: 0 auto; }
@@ -102,23 +100,18 @@
   }
   #nav::-webkit-scrollbar { display: none !important; }
 
+  /* Автоматическое скрытие меню при разделении экрана (малая высота окна) */
   @media (max-height: 550px) {
+    #nav { display: none !important; }
+    body { padding-bottom: 0 !important; }
     #hdrbar { position: relative !important; top: auto !important; padding: 4px 8px !important; }
     #hdrbar h1 { font-size: 13px !important; }
-    #nav button { padding-top: 2px !important; padding-bottom: 2px !important; font-size: 9px !important; }
-    #nav button div { font-size: 14px !important; }
-    body { padding-bottom: 50px !important; }
     main#app { padding: 4px !important; }
-    #v-list { space-y: 1 !important; }
     [data-row] { padding: 2px 4px !important; margin-bottom: 2px !important; }
     [data-row] button { height: 26px !important; min-height: 26px !important; }
     [data-row] span { line-height: 1 !important; }
     button[data-c^="mpd"] { height: 28px !important; min-height: 28px !important; }
     button[data-c^="mpd"] span.text-\[15px\] { font-size: 13px !important; }
-    #mini div.flex { padding-top: 2px !important; padding-bottom: 2px !important; }
-    #mini button[data-c] { width: 42px !important; height: 32px !important; font-size: 16px !important; }
-    #mini .text-3xl { font-size: 18px !important; width: 28px !important; }
-    #mini .text-lg { font-size: 13px !important; }
     #brak { top: 6px !important; padding: 6px 10px !important; border-width: 2px !important; }
     #brak .text-5xl { font-size: 24px !important; }
     #brak .text-xl { font-size: 15px !important; }
@@ -129,7 +122,6 @@
 <header id="hdrbar" class="bg-slate-800 text-white p-3 sticky top-0 z-10 shadow-md flex justify-between items-center gap-2">
   <h1 class="font-bold text-base truncate" id="hdr">Цех МПД / УЗК</h1>
   <div class="flex items-center gap-2 shrink-0">
-    <button id="miniBtn" data-act="mini" class="hidden text-base px-2 py-1 bg-slate-600 rounded" title="Мини-окно">🗗</button>
     <button id="theme" data-act="theme" class="text-base px-2 py-1 bg-slate-600 rounded">🌓</button>
     <button id="online" data-act="online" class="hidden text-xs px-2 py-1 bg-slate-600 rounded">👥 0</button>
     <span id="sync-status" class="text-xs px-2 py-1 bg-yellow-600 rounded">Подключение...</span>
@@ -137,7 +129,6 @@
 </header>
 <div id="err-box" style="display:none" class="m-3 p-3 bg-red-100 text-red-800 text-sm rounded break-all"></div>
 <section id="start" class="hidden p-3 max-w-md mx-auto space-y-3"></section>
-<div id="mini" class="hidden"></div>
 <main id="app" class="hidden p-2 max-w-md mx-auto">
   <div id="v-list" class="space-y-1.5"></div><div id="v-sort" class="hidden space-y-3"></div>
   <div id="v-stat" class="hidden space-y-3"></div><div id="v-arch" class="hidden space-y-3"></div><div id="v-chat" class="hidden"></div><div id="v-set" class="hidden space-y-3"></div><div id="v-admin" class="hidden space-y-3"></div><div id="v-ban" class="hidden space-y-3"></div><div id="v-cal" class="hidden space-y-3"></div>
@@ -163,7 +154,7 @@ const CATS = [V, H, P, V + H, V + P, H + P, V + H + P];
 const SID = localStorage.getItem('sid') || (() => { const s = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('sid', s); return s; })();
 const VAPID = ((window.APP_CONFIG || {}).vapid) || 'BB8zNrjhEbzt-bbWY3pmtpGfbB9KvayydNzG4NmuADjhkXG82PC2XKp6_6ttJ5sImCpFx2Qf7Sz8zL8Wi0029ZU';
 const normName = s => String(s).trim().replace(/\s+/g, ' ').toLowerCase().replace(/ё/g, 'е').replace(/[aeopcxyk]/g, c => ({ a: 'а', e: 'е', o: 'о', p: 'р', c: 'с', x: 'х', y: 'у', k: 'к' }[c]));
-const FEATURES = { cal: false, mini: true };
+const FEATURES = { cal: false };
 const ROLES = { uzk: 'УЗК', mpd: 'МПД', otk: 'ОТК' }, RN = Object.assign({ admin: 'Админ' }, ROLES);
 const AVS = ['😀', '😎', '🤠', '👷', '🦊', '🐻', '🐯', '🦁', '🐸', '🐼', '🦉', '🚀', '⚙️', '🔧', '⭐', '🔥'];
 const BR = ['Б', 'А', 'В', 'Г'], ANCH = '2026-11-17';
@@ -338,7 +329,7 @@ function startUI(step) {
     '<div class="grid grid-cols-3 gap-1 text-center font-semibold">' + Object.keys(ROLES).map(r => `<button data-act="role" data-r="${r}" class="py-3 rounded-xl ${r === st.role ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200'}">${ROLES[r]}</button>`).join('') + '</div>' +
     mb('login', 'Войти', 'bg-emerald-600 text-white') + mb('users', 'Назад', 'text-gray-500'));
   if (step === 'adm') h = card('Администратор', inp('ad-login', 'Логин', 'value="admin" autocapitalize="none" autocomplete="off"') + inp('ad-pass', 'Пароль', 'type="password"') + mb('admlogin', 'Войти', 'bg-emerald-600 text-white') + mb('admback', 'Назад', 'text-gray-500'));
-  $('start').innerHTML = h; applyLook(); $('miniBtn').classList.add('hidden'); if (mini.on) setMini(false);
+  $('start').innerHTML = h; applyLook();
 }
 async function startWs() { const { data } = await db.rpc('ws_exists'); st.wsExists = !!data; startUI('ws'); }
 async function toUsers() { await loadUsers(); startUI(st.users.length ? 'users' : 'new'); }
@@ -388,13 +379,13 @@ async function enter() {
     if (rs === 'gone') { toast('Учётная запись удалена'); return logout(true); }
   }
   $('start').classList.add('hidden'); $('app').classList.remove('hidden'); $('nav').classList.remove('hidden'); $('online').classList.remove('hidden');
-  $('hdr').textContent = `${ses.avatar} ${ses.name} · ${RN[ses.role]}`; $('miniBtn').classList.toggle('hidden', ses.role !== 'mpd' || !FEATURES.mini);
+  $('hdr').textContent = `${ses.avatar} ${ses.name} · ${RN[ses.role]}`;
   tab = 'list'; unread = 0; startRT(); clearInterval(hb); hb = setInterval(heartbeat, 30000); if (localStorage.getItem('pushOn') === '1') pushSync();
   try { const sn = JSON.parse(localStorage.getItem('snap') || 'null'), ms = JSON.parse(localStorage.getItem('msnap') || '[]');
     if (sn && sn.view && live(sn.view.shift_date, sn.view.shift_type)) { cur = sn.cur; view = sn.view; grace = sn.grace; pipes = sn.pipes; sorts = sn.sorts; msgs = ms; setTab(tab); } } catch (e) {}
   await loadShift(); loadMsgs(); setTab(tab); flushPendingQ();
   const qp = new URLSearchParams(location.search);
-  if (FEATURES.mini && qp.get('mini') === '1' && role() === 'mpd') setMini(true); else { const tp = qp.get('tab'); if (tp && tabsDef().some(t => t[0] === tp)) setTab(tp); }
+  const tp = qp.get('tab'); if (tp && tabsDef().some(t => t[0] === tp)) setTab(tp);
   clearInterval(tick); tick = setInterval(rollover, 30000);
   clearInterval(tick2); tick2 = setInterval(() => { if (ses.uid && view && !touching && !Object.keys(q).length && ['list', 'stat', 'sort'].includes(tab)) fetchAll(); }, 60000);
 }
@@ -470,7 +461,7 @@ function isBadPipe(p) {
   return isUzkBad || isMpdBad;
 }
 
-// ===== Поиск первичного отсорта (Смена -> IndexedDB кэш -> Архив Supabase) =====
+// ===== Поиск первичного отсорта =====
 async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
   if (!pipeNum || !sortId) return null;
   const s = sortOf(sortId);
@@ -481,7 +472,7 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
   const w = String(s.wall || '').trim();
   const g = String(s.grade || '').trim().toUpperCase();
 
-  // 1. Поиск в текущей смене (СТРОГО ТОЛЬКО СРЕДИ ОТСОРТОВ / БРАКА)
+  // 1. Поиск в текущей смене среди брака
   const localMatch = pipes.slice().reverse().find(p => {
     if (p.pipe_number.trim().toUpperCase() !== num) return false;
     if (!isBadPipe(p)) return false;
@@ -511,7 +502,7 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
     };
   }
 
-  // 3. Резервный запрос на сервер Supabase
+  // 3. Запрос на сервер Supabase
   if (!db || !navigator.onLine) return null;
   try {
     const limitDate = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
@@ -679,27 +670,6 @@ async function flush(id) {
   }
 }
 
-const mini = { on: false, auto: false };
-function rMini() {
-  const last = pipes.slice().sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || ''))).slice(0, 4);
-  const btn = (p, n) => { const v = p['mpd' + n + '_val'], cls = v === 'N' ? 'bg-white text-green-700' : v === '-' ? 'bg-white/30 text-white' : (MC[v] || 'bg-white text-slate-800') + ' border-2 border-white';
-    return `<button data-id="${p.id}" data-c="mpd${n}" class="w-14 h-11 rounded-lg ${cls} font-black text-xl leading-none active:scale-95">${esc(v)}<span class="block text-[9px] font-normal opacity-70">${n}</span></button>`; };
-  $('mini').innerHTML = `<div class="flex items-center justify-between bg-slate-800 text-white px-2 py-1 text-xs"><span>МПД · последние трубы</span><button data-act="mini" class="px-2 text-base" title="Развернуть">⤢</button></div>` +
-    (last.map(p => `<div class="flex items-center gap-2 px-2 py-1 text-white ${isBad(p) ? 'bg-red-600' : 'bg-green-600'}"><span class="text-3xl font-black w-12 text-right leading-none font-num">${p.seq}</span><span class="text-lg font-bold flex-1 truncate leading-none font-num">${esc(p.pipe_number)}</span>${btn(p, 1)}${btn(p, 2)}</div>`).join('') || '<p class="text-center text-gray-400 py-6 text-sm">Труб пока нет</p>');
-}
-function setMini(on, auto) {
-  mini.on = on; mini.auto = !!auto && on; document.body.classList.toggle('mini', on); $('mini').classList.toggle('hidden', !on);
-  if (on) rMini(); else render(true);
-}
-$('mini').addEventListener('click', e => {
-  const b = e.target.closest('button[data-id]'); if (!b) return; const p = pipes.find(x => x.id === b.dataset.id), c = b.dataset.c; if (!p || !can(c)) return;
-  buzz(20); const i = CY.indexOf(p[c + '_val']); setMpd(p.id, c, i >= 4 ? 'N' : CY[i + 1]);
-});
-window.addEventListener('resize', () => {
-  if (!FEATURES.mini || role() !== 'mpd' || !ses.uid) return; 
-  const small = window.innerHeight < 450 || window.innerWidth < 300;
-  if (small && !mini.on) setMini(true, true); else if (!small && mini.on && mini.auto) setMini(false);
-});
 const isBad = p => p.uzk_def !== 'N' || p.uzk_minus != null;
 function brakCheck(id, e) {
   const p = pipes.find(x => x.id === id); if (!p) return;
@@ -743,7 +713,6 @@ function setTab(t) {
 }
 function render(force) {
   if (!view) return;
-  if (mini.on) return rMini();
   if (touching && !force) { needR = true; return; }
   if (['arch', 'chat', 'cal'].includes(tab) && !force) return;
   ({ list: rList, sort: rSort, stat: rStat, arch: rArch, chat: rChat, set: rSet, admin: rAdmin, cal: rCal, ban: rBan })[tab]();
@@ -835,7 +804,6 @@ function rList() {
   $('v-list').innerHTML = h; jumpVis();
 }
 function updRow(id, rt) {
-  if (mini.on) return rMini();
   const p = pipes.find(x => x.id === id);
   if (tab !== 'list' || !p) return render();
   if (rt && touching) { needR = true; return; }
@@ -1649,7 +1617,6 @@ document.addEventListener('click', async e => {
     case 'admws': { if (await admRpc('admin_ws_set', { p_new: $('a-ws').value })) { closeM(); toast('Пароль цеха сохранён'); if (tab === 'admin') rAdmin(); } return; }
     case 'admpass': { const { data, error } = await db.rpc('admin_set_pass', { p_old: $('ap-old').value, p_new: $('ap-new').value }); if (error) return toast(error.message); return toast(data ? 'Пароль администратора изменён' : 'Неверный текущий пароль'); }
     case 'uzkmode': localStorage.setItem('uzkMode', d.v); sel.on = false; sel.ids.clear(); selBar(); return setTab(tab === 'sort' && d.v === 'view' ? 'list' : tab);
-    case 'mini': return setMini(!mini.on);
     case 'admarch': case 'admarchall': {
       const all = d.act === 'admarchall', d0 = all ? null : $('ar-before').value; if (!all && !d0) return toast('Выберите дату');
       if (!confirm(all ? 'Удалить ВЕСЬ архив смен?' : 'Удалить из архива все смены раньше ' + fd(d0) + '?')) return;
