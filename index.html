@@ -86,15 +86,16 @@
     bottom: 12px !important;
     left: 12px !important;
     right: 12px !important;
-    max-width: 440px !important;
+    max-width: 460px !important;
     margin: 0 auto !important;
     border-radius: 20px !important;
-    background: rgba(15, 23, 42, 0.92) !important;
+    background: rgba(15, 23, 42, 0.94) !important;
     backdrop-filter: blur(12px) !important;
     -webkit-backdrop-filter: blur(12px) !important;
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 8px 10px -6px rgba(0, 0, 0, 0.3) !important;
     border: 1px solid rgba(255, 255, 255, 0.1) !important;
-    padding: 4px 6px !important;
+    padding: 4px !important;
+    gap: 4px !important;
   }
 
   @media (max-height: 550px) {
@@ -372,6 +373,14 @@ async function flushPendingQ() {
   }
 }
 
+// ===== Вспомогательная функция проверки отсорта =====
+function isBadPipe(p) {
+  if (!p) return false;
+  const isUzkBad = (p.uzk_def && p.uzk_def !== 'N') || p.uzk_minus != null;
+  const isMpdBad = ['Н', 'В', 'ЗАК'].includes(p.mpd1_val) || ['Н', 'В', 'ЗАК'].includes(p.mpd2_val);
+  return isUzkBad || isMpdBad;
+}
+
 // ===== Умный поиск первичной трубы / отсорта по архиву =====
 async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
   if (!pipeNum || !sortId || !db) return null;
@@ -383,9 +392,10 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
   const w = String(s.wall || '').trim();
   const g = String(s.grade || '').trim().toUpperCase();
 
-  // 1. Поиск в текущей смене (среди всех труб этой смены)
+  // 1. Поиск в текущей смене (СТРОГО ТОЛЬКО СРЕДИ ОТСОРТОВ / БРАКА)
   const localMatch = pipes.slice().reverse().find(p => {
     if (p.pipe_number.trim().toUpperCase() !== num) return false;
+    if (!isBadPipe(p)) return false; // Игнорируем годные трубы текущей смены!
     const ps = sortOf(p.sort_id) || {};
     return String(ps.diameter || '').trim() === d &&
            String(ps.wall || '').trim() === w &&
@@ -397,7 +407,7 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
     return {
       plavka: localMatch.plavka || ms.plavka || '',
       party: localMatch.party || ms.party || '',
-      infoStr: `из тек. смены (№${localMatch.seq})`
+      infoStr: `из отсортов тек. смены (№${localMatch.seq})`
     };
   }
 
@@ -423,11 +433,7 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
                        String(ps.grade || '').trim().toUpperCase() === g;
       if (!sameSort) return false;
 
-      // Признаки отсорта (брака)
-      const isUzkBad = (p.uzk_def && p.uzk_def !== 'N') || p.uzk_minus != null;
-      const isMpdBad = ['Н', 'В', 'ЗАК'].includes(p.mpd1_val) || ['Н', 'В', 'ЗАК'].includes(p.mpd2_val);
-
-      return isUzkBad || isMpdBad;
+      return isBadPipe(p);
     });
 
     if (!match) return null;
@@ -436,7 +442,7 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
     return {
       plavka: match.plavka || ms.plavka || '',
       party: match.party || ms.party || '',
-      infoStr: `из отсортов от ${dateStr}`
+      infoStr: `из архива отсортов от ${dateStr}`
     };
   } catch (e) {
     return null;
@@ -562,7 +568,7 @@ $('mini').addEventListener('click', e => {
 });
 window.addEventListener('resize', () => {
   if (!FEATURES.mini || role() !== 'mpd' || !ses.uid) return; 
-  const small = window.innerHeight < 530 || window.innerWidth < 320;
+  const small = window.innerHeight < 450 || window.innerWidth < 300;
   if (small && !mini.on) setMini(true, true); else if (!small && mini.on && mini.auto) setMini(false);
 });
 const isBad = p => p.uzk_def !== 'N' || p.uzk_minus != null;
@@ -590,9 +596,9 @@ function tabsDef() {
 }
 function navUpd() {
   $('nav').innerHTML = tabsDef().map(([k, i, n]) => `
-    <button data-tab="${k}" class="py-2 flex-1 min-w-[56px] relative rounded-xl transition-all duration-150 ${k === tab ? 'bg-blue-600 font-bold text-white shadow-lg shadow-blue-600/40' : 'text-slate-400 hover:text-white active:scale-95'}">
-      <div class="text-lg leading-none mb-0.5">${i}</div>
-      <div class="text-[10px] font-semibold leading-none">${n}</div>
+    <button data-tab="${k}" class="py-1.5 px-1 flex-1 min-w-[46px] shrink-0 relative rounded-xl transition-all duration-150 ${k === tab ? 'bg-blue-600 font-bold text-white shadow-lg shadow-blue-600/40' : 'text-slate-400 hover:text-white active:scale-95'}">
+      <div class="text-base leading-none mb-0.5">${i}</div>
+      <div class="text-[10px] font-semibold leading-none whitespace-nowrap truncate">${n}</div>
       ${k === 'chat' && unread ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white font-extrabold rounded-full px-1.5 py-0.5 text-[9px] shadow-md border border-slate-900">${unread}</span>` : ''}
     </button>
   `).join('');
