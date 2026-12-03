@@ -372,18 +372,19 @@ async function flushPendingQ() {
   }
 }
 
-// ===== Поиск первичной трубы для автозаполнения плавки/партии =====
-function lookupPrimaryPipe(pipeNum, sortId) {
-  if (!pipeNum || !sortId) return null;
+// ===== Умный поиск первичной трубы / отсорта по архиву =====
+async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
+  if (!pipeNum || !sortId || !db) return null;
   const s = sortOf(sortId);
   if (!s) return null;
-  
+
   const num = pipeNum.trim().toUpperCase();
   const d = String(s.diameter || '').trim();
   const w = String(s.wall || '').trim();
   const g = String(s.grade || '').trim().toUpperCase();
 
-  const match = pipes.slice().reverse().find(p => {
+  // 1. Поиск в текущей смене (среди всех труб этой смены)
+  const localMatch = pipes.slice().reverse().find(p => {
     if (p.pipe_number.trim().toUpperCase() !== num) return false;
     const ps = sortOf(p.sort_id) || {};
     return String(ps.diameter || '').trim() === d &&
@@ -391,13 +392,55 @@ function lookupPrimaryPipe(pipeNum, sortId) {
            String(ps.grade || '').trim().toUpperCase() === g;
   });
 
-  if (!match) return null;
-  const ms = sortOf(match.sort_id) || {};
-  return {
-    plavka: match.plavka || ms.plavka || '',
-    party: match.party || ms.party || '',
-    seq: match.seq
-  };
+  if (localMatch) {
+    const ms = sortOf(localMatch.sort_id) || {};
+    return {
+      plavka: localMatch.plavka || ms.plavka || '',
+      party: localMatch.party || ms.party || '',
+      infoStr: `из тек. смены (№${localMatch.seq})`
+    };
+  }
+
+  // 2. Поиск в архиве: ТОЛЬКО среди отсортов и ТОЛЬКО за последние 180 дней
+  try {
+    const limitDate = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10);
+
+    const { data, error } = await db
+      .from('pipes')
+      .select('plavka, party, uzk_def, uzk_minus, mpd1_val, mpd2_val, created_at, sortaments!inner(diameter, wall, grade, plavka, party), shifts!inner(shift_date)')
+      .ilike('pipe_number', num)
+      .gte('shifts.shift_date', limitDate)
+      .order('created_at', { ascending: false })
+      .limit(30);
+
+    if (error || !data || !data.length) return null;
+
+    // Фильтруем результаты по сортаменту и наличию брака (отсорта)
+    const match = data.find(p => {
+      const ps = p.sortaments || {};
+      const sameSort = String(ps.diameter || '').trim() === d &&
+                       String(ps.wall || '').trim() === w &&
+                       String(ps.grade || '').trim().toUpperCase() === g;
+      if (!sameSort) return false;
+
+      // Признаки отсорта (брака)
+      const isUzkBad = (p.uzk_def && p.uzk_def !== 'N') || p.uzk_minus != null;
+      const isMpdBad = ['Н', 'В', 'ЗАК'].includes(p.mpd1_val) || ['Н', 'В', 'ЗАК'].includes(p.mpd2_val);
+
+      return isUzkBad || isMpdBad;
+    });
+
+    if (!match) return null;
+    const ms = match.sortaments || {};
+    const dateStr = match.shifts?.shift_date ? fd(match.shifts.shift_date) : '';
+    return {
+      plavka: match.plavka || ms.plavka || '',
+      party: match.party || ms.party || '',
+      infoStr: `из отсортов от ${dateStr}`
+    };
+  } catch (e) {
+    return null;
+  }
 }
 
 // ===== Данные и реальное время =====
@@ -688,7 +731,7 @@ function editModal(id) {
     `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` + inp('e-pl', 'Плавка (по умолчанию: ' + (s.plavka || '—') + ')', `value="${esc(p.plavka || '')}"`) + inp('e-pa', 'Партия (по умолчанию: ' + (s.party || '—') + ')', `value="${esc(p.party || '')}"`) +
     mb('esave', 'Сохранить', 'bg-blue-600 text-white', `data-id="${id}"`) + mb('insform', '➕ Вставить трубу после этой', 'bg-emerald-600 text-white', `data-id="${id}"`) + mb('edel', 'Удалить трубу', 'bg-red-100 text-red-700', `data-id="${id}"`) + mb('close', 'Отмена', 'text-gray-500'));
 }
-function insModal(id, pre) {
+async function insModal(id, pre) {
   const p = pipes.find(x => x.id === id); if (!p) return; pre = pre || {}; const s = sortOf(p.sort_id) || {};
   curKind = pre.kind !== undefined ? pre.kind : (p.kind || 'rep');
   
@@ -696,7 +739,7 @@ function insModal(id, pre) {
   let pa = pre.pa !== undefined ? pre.pa : (p.party || s.party || '');
 
   if (['rep', 'repm'].includes(curKind)) {
-    const info = lookupPrimaryPipe(p.pipe_number, p.sort_id);
+    const info = await lookupPrimaryPipeGlobal(p.pipe_number, p.sort_id);
     if (info) {
       pl = info.plavka || pl;
       pa = info.party || pa;
@@ -704,7 +747,7 @@ function insModal(id, pre) {
   }
 
   modal('<h3 class="font-bold text-center text-lg">' + (pre.msg ? esc(pre.msg) + '<br>' : '') + 'Вставить после №' + p.seq + ' (' + esc(p.pipe_number) + ')</h3>' +
-    '<p class="text-xs text-gray-500">Плавка и партия подставлены от этой трубы или из её первичного контроля.</p>' +
+    '<p class="text-xs text-gray-500">Плавка и партия подставлены от этой трубы или из первичного отсорта.</p>' +
     inp('i-num', 'Номер(а) трубы (обязательно)', 'autocapitalize="characters" class="font-num"') + `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` +
     inp('i-pl', 'Плавка', `value="${esc(pl)}"`) + inp('i-pa', 'Плавка/Партия', `value="${esc(pa)}"`) +
     mb('insgo', 'Вставить', 'bg-emerald-600 text-white', `data-id="${id}"`) + mb('close', 'Готово', 'text-gray-500'));
@@ -743,17 +786,17 @@ function sortForm(next) {
     '<textarea id="f-nums" rows="4" placeholder="Номера: через пробел, запятую, с новой строки или диапазоном 5525-5530" class="w-full border-2 p-3 rounded-xl uppercase font-num"></textarea><p id="f-prev" class="text-xs text-gray-500"></p>' +
     mb('sortsave', 'Добавить', 'bg-blue-600 text-white') + mb('close', 'Отмена', 'text-gray-500'));
 }
-document.addEventListener('input', e => {
+document.addEventListener('input', async e => {
   if (e.target.id === 'f-nums') {
     const a = expand(e.target.value);
     $('f-prev').textContent = a.length ? `Будет добавлено: ${a.length} (${a[0]}${a.length > 1 ? ' … ' + a[a.length - 1] : ''})` : '';
     
     if (['rep', 'repm'].includes(curKind) && a.length === 1 && $('f-sel')?.value) {
-      const info = lookupPrimaryPipe(a[0], $('f-sel').value);
+      const info = await lookupPrimaryPipeGlobal(a[0], $('f-sel').value);
       if (info) {
         if ($('f-xp')) $('f-xp').value = info.plavka;
         if ($('f-xa')) $('f-xa').value = info.party;
-        toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) от №${info.seq}`);
+        toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) ${info.infoStr}`);
       }
     }
   }
@@ -765,11 +808,11 @@ document.addEventListener('input', e => {
       const insAfterId = modalBtn ? modalBtn.dataset.id : null;
       const basePipe = pipes.find(x => x.id === insAfterId);
       if (basePipe) {
-        const info = lookupPrimaryPipe(a[0], basePipe.sort_id);
+        const info = await lookupPrimaryPipeGlobal(a[0], basePipe.sort_id);
         if (info) {
           if ($('i-pl')) $('i-pl').value = info.plavka;
           if ($('i-pa')) $('i-pa').value = info.party;
-          toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) от №${info.seq}`);
+          toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) ${info.infoStr}`);
         }
       }
     }
@@ -787,7 +830,7 @@ document.addEventListener('change', e => {
   const k = e.target.dataset.col; if (k) { cols[k] = e.target.checked ? 1 : 0; localStorage.setItem('cols', JSON.stringify(cols)); }
 });
 
-function inheritFor(sid) {
+async function inheritFor(sid) {
   const s = sorts.find(x => x.id === sid) || {}, pos = parseInt($('f-s').value) || pipes.length + 1;
   const before = pipes.slice(0, Math.max(0, pos - 1)).filter(p => p.sort_id === sid), prev = before[before.length - 1];
   
@@ -798,11 +841,11 @@ function inheritFor(sid) {
   const nums = expand(numInput);
   
   if (['rep', 'repm'].includes(curKind) && nums.length === 1) {
-    const info = lookupPrimaryPipe(nums[0], sid);
+    const info = await lookupPrimaryPipeGlobal(nums[0], sid);
     if (info) {
       defPl = info.plavka || defPl;
       defPa = info.party || defPa;
-      toast(`Подтянуты плавка (${defPl}) и партия (${defPa}) от первичной №${info.seq}`);
+      toast(`Подтянуты плавка (${defPl}) и партия (${defPa}) ${info.infoStr}`);
     }
   }
 
@@ -1384,11 +1427,11 @@ document.addEventListener('click', async e => {
         if ($('f-sel') && $('f-nums') && $('f-xp')) {
           const nums = expand($('f-nums').value);
           if (nums.length === 1) {
-            const info = lookupPrimaryPipe(nums[0], $('f-sel').value);
+            const info = await lookupPrimaryPipeGlobal(nums[0], $('f-sel').value);
             if (info) {
               $('f-xp').value = info.plavka;
               $('f-xa').value = info.party;
-              toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) от №${info.seq}`);
+              toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) ${info.infoStr}`);
             }
           }
         }
@@ -1399,11 +1442,11 @@ document.addEventListener('click', async e => {
           if (basePipe) {
             const nums = expand($('i-num').value);
             if (nums.length === 1) {
-              const info = lookupPrimaryPipe(nums[0], basePipe.sort_id);
+              const info = await lookupPrimaryPipeGlobal(nums[0], basePipe.sort_id);
               if (info) {
                 $('i-pl').value = info.plavka;
                 $('i-pa').value = info.party;
-                toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) от №${info.seq}`);
+                toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) ${info.infoStr}`);
               }
             }
           }
