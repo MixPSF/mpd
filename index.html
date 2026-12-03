@@ -75,7 +75,8 @@
   body.wp #chat-wrap { background: transparent; }
   body.mini #hdrbar, body.mini #nav, body.mini #app, body.mini #selbar, body.mini #jump, body.mini #err-box, body.mini #chat-wrap { display: none !important; }
   body.mini { padding-bottom: 0 !important; background-image: none !important; }
-  body.kb #nav { display: none !important; } #chat-wrap { position: fixed; left: 0; right: 0; top: var(--hh, 52px); bottom: var(--nh, 70px); display: flex; flex-direction: column; z-index: 5; }
+  body.kb #nav { opacity: 0; pointer-events: none; transition: opacity 0.15s ease; }
+  #chat-wrap { position: fixed; left: 0; right: 0; top: var(--hh, 52px); bottom: var(--nh, 70px); display: flex; flex-direction: column; z-index: 5; }
   #chat-msgs { flex: 1; overflow-y: auto; width: 100%; max-width: 28rem; margin: 0 auto; }
   body.kb #chat-wrap { bottom: 0; }
   [data-c] { min-height: 40px !important; }
@@ -371,6 +372,34 @@ async function flushPendingQ() {
   }
 }
 
+// ===== Поиск первичной трубы для автозаполнения плавки/партии =====
+function lookupPrimaryPipe(pipeNum, sortId) {
+  if (!pipeNum || !sortId) return null;
+  const s = sortOf(sortId);
+  if (!s) return null;
+  
+  const num = pipeNum.trim().toUpperCase();
+  const d = String(s.diameter || '').trim();
+  const w = String(s.wall || '').trim();
+  const g = String(s.grade || '').trim().toUpperCase();
+
+  const match = pipes.slice().reverse().find(p => {
+    if (p.pipe_number.trim().toUpperCase() !== num) return false;
+    const ps = sortOf(p.sort_id) || {};
+    return String(ps.diameter || '').trim() === d &&
+           String(ps.wall || '').trim() === w &&
+           String(ps.grade || '').trim().toUpperCase() === g;
+  });
+
+  if (!match) return null;
+  const ms = sortOf(match.sort_id) || {};
+  return {
+    plavka: match.plavka || ms.plavka || '',
+    party: match.party || ms.party || '',
+    seq: match.seq
+  };
+}
+
 // ===== Данные и реальное время =====
 async function fetchAll() {
   const id = view.id;
@@ -489,11 +518,9 @@ $('mini').addEventListener('click', e => {
   buzz(20); const i = CY.indexOf(p[c + '_val']); setMpd(p.id, c, i >= 4 ? 'N' : CY[i + 1]);
 });
 window.addEventListener('resize', () => {
-  if (!FEATURES.mini || role() !== 'mpd' || !ses.uid) return;
-  // Увеличили порог до 530px, чтобы режим сплит-экрана на смартфонах гарантированно активировал мини-окно
+  if (!FEATURES.mini || role() !== 'mpd' || !ses.uid) return; 
   const small = window.innerHeight < 530 || window.innerWidth < 320;
-  if (small && !mini.on) setMini(true, true);
-  else if (!small && mini.on && mini.auto) setMini(false);
+  if (small && !mini.on) setMini(true, true); else if (!small && mini.on && mini.auto) setMini(false);
 });
 const isBad = p => p.uzk_def !== 'N' || p.uzk_minus != null;
 function brakCheck(id, e) {
@@ -528,6 +555,9 @@ function navUpd() {
   `).join('');
 }
 function setTab(t) {
+  document.body.classList.remove('kb');
+  if (document.activeElement) document.activeElement.blur();
+
   tab = t; if (t === 'chat') unread = 0;
   ['list', 'sort', 'stat', 'arch', 'cal', 'ban', 'chat', 'set', 'admin'].forEach(x => $('v-' + x).classList.toggle('hidden', x !== t));
   sel.on = false; sel.ids.clear(); selBar(); $('jump').classList.add('hidden');
@@ -666,17 +696,10 @@ function insModal(id, pre) {
   let pa = pre.pa !== undefined ? pre.pa : (p.party || s.party || '');
 
   if (['rep', 'repm'].includes(curKind)) {
-    const match = pipes.find(x => {
-      const xs = sortOf(x.sort_id) || {};
-      return x.pipe_number === p.pipe_number && 
-             xs.diameter === s.diameter && 
-             xs.wall === s.wall && 
-             (xs.grade || '') === (s.grade || '');
-    });
-    if (match) {
-      const ms = sortOf(match.sort_id) || {};
-      pl = match.plavka || ms.plavka || pl;
-      pa = match.party || ms.party || pa;
+    const info = lookupPrimaryPipe(p.pipe_number, p.sort_id);
+    if (info) {
+      pl = info.plavka || pl;
+      pa = info.party || pa;
     }
   }
 
@@ -721,8 +744,38 @@ function sortForm(next) {
     mb('sortsave', 'Добавить', 'bg-blue-600 text-white') + mb('close', 'Отмена', 'text-gray-500'));
 }
 document.addEventListener('input', e => {
-  if (e.target.id === 'f-nums') { const a = expand(e.target.value); $('f-prev').textContent = a.length ? `Будет добавлено: ${a.length} (${a[0]}${a.length > 1 ? ' … ' + a[a.length - 1] : ''})` : ''; }
+  if (e.target.id === 'f-nums') {
+    const a = expand(e.target.value);
+    $('f-prev').textContent = a.length ? `Будет добавлено: ${a.length} (${a[0]}${a.length > 1 ? ' … ' + a[a.length - 1] : ''})` : '';
+    
+    if (['rep', 'repm'].includes(curKind) && a.length === 1 && $('f-sel')?.value) {
+      const info = lookupPrimaryPipe(a[0], $('f-sel').value);
+      if (info) {
+        if ($('f-xp')) $('f-xp').value = info.plavka;
+        if ($('f-xa')) $('f-xa').value = info.party;
+        toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) от №${info.seq}`);
+      }
+    }
+  }
+
+  if (e.target.id === 'i-num') {
+    const a = expand(e.target.value);
+    if (['rep', 'repm'].includes(curKind) && a.length === 1) {
+      const modalBtn = document.querySelector('[data-act="insgo"]');
+      const insAfterId = modalBtn ? modalBtn.dataset.id : null;
+      const basePipe = pipes.find(x => x.id === insAfterId);
+      if (basePipe) {
+        const info = lookupPrimaryPipe(a[0], basePipe.sort_id);
+        if (info) {
+          if ($('i-pl')) $('i-pl').value = info.plavka;
+          if ($('i-pa')) $('i-pa').value = info.party;
+          toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) от №${info.seq}`);
+        }
+      }
+    }
+  }
 });
+
 document.addEventListener('change', e => {
   if (e.target.id === 'f-sel') { const v = e.target.value; $('f-new').style.display = v ? 'none' : 'block'; $('f-ex').style.display = v ? 'block' : 'none'; if (v) inheritFor(v); }
   if (e.target.id === 'stat-limit') {
@@ -733,6 +786,7 @@ document.addEventListener('change', e => {
   if (e.target.dataset.alerts) localStorage.setItem('alerts', e.target.checked ? 'on' : 'off');
   const k = e.target.dataset.col; if (k) { cols[k] = e.target.checked ? 1 : 0; localStorage.setItem('cols', JSON.stringify(cols)); }
 });
+
 function inheritFor(sid) {
   const s = sorts.find(x => x.id === sid) || {}, pos = parseInt($('f-s').value) || pipes.length + 1;
   const before = pipes.slice(0, Math.max(0, pos - 1)).filter(p => p.sort_id === sid), prev = before[before.length - 1];
@@ -744,19 +798,11 @@ function inheritFor(sid) {
   const nums = expand(numInput);
   
   if (['rep', 'repm'].includes(curKind) && nums.length === 1) {
-    const targetNum = nums[0].toUpperCase();
-    const match = pipes.find(p => {
-      const ps = sortOf(p.sort_id) || {};
-      return p.pipe_number === targetNum && 
-             ps.diameter === s.diameter && 
-             ps.wall === s.wall && 
-             (ps.grade || '') === (s.grade || '');
-    });
-    
-    if (match) {
-      defPl = match.plavka || (sortOf(match.sort_id) || {}).plavka || defPl;
-      defPa = match.party || (sortOf(match.sort_id) || {}).party || defPa;
-      toast(`Подтянуты плавка (${defPl}) и партия (${defPa}) от первичной №${match.seq}`);
+    const info = lookupPrimaryPipe(nums[0], sid);
+    if (info) {
+      defPl = info.plavka || defPl;
+      defPa = info.party || defPa;
+      toast(`Подтянуты плавка (${defPl}) и партия (${defPa}) от первичной №${info.seq}`);
     }
   }
 
@@ -765,6 +811,7 @@ function inheritFor(sid) {
   curKind = prev ? (prev.kind || '') : ''; 
   $('kinds').innerHTML = kindChips(curKind);
 }
+
 async function sortSave() {
   const g = id => $(id).value.trim(), nums = expand(g('f-nums')), selId = g('f-sel');
   if (!nums.length) return toast('Введите номера труб');
@@ -1046,8 +1093,31 @@ async function sendMsg() {
   if (error) { i.value = t; toast(error.message); } else if (BOT_RE.test(t)) setTimeout(() => botSay(t), 600);
   i.focus();
 }
-document.addEventListener('focusin', e => { if (e.target.id === 'chat-in') { document.body.classList.add('kb'); setTimeout(() => { const m = $('chat-msgs'); if (m) m.scrollTop = m.scrollHeight; }, 300); } });
-document.addEventListener('focusout', e => { if (e.target.id === 'chat-in') document.body.classList.remove('kb'); });
+
+document.addEventListener('focusin', e => { 
+  if (e.target.id === 'chat-in') { 
+    document.body.classList.add('kb'); 
+    setTimeout(() => { const m = $('chat-msgs'); if (m) m.scrollTop = m.scrollHeight; }, 300); 
+  } 
+});
+
+document.addEventListener('focusout', e => { 
+  if (e.target.id === 'chat-in') {
+    setTimeout(() => {
+      if (document.activeElement?.id !== 'chat-in') {
+        document.body.classList.remove('kb');
+      }
+    }, 100);
+  }
+});
+
+document.addEventListener('pointerdown', e => {
+  if (document.body.classList.contains('kb') && !e.target.closest('#chat-form')) {
+    const ci = $('chat-in');
+    if (ci) ci.blur();
+    document.body.classList.remove('kb');
+  }
+}, { passive: true });
 
 // ===== Опции =====
 function alertStatusText() {
@@ -1307,7 +1377,40 @@ document.addEventListener('click', async e => {
       const ids = [...sel.ids], { error } = await db.rpc('delete_pipes', { p_ids: ids }); if (error) return toast(error.message);
       sel.on = false; sel.ids.clear(); selBar(); toast('Удалено: ' + ids.length); return fetchAll();
     }
-    case 'kind': curKind = d.k; $('kinds').innerHTML = kindChips(curKind); return;
+    case 'kind': {
+      curKind = d.k;
+      $('kinds').innerHTML = kindChips(curKind);
+      if (['rep', 'repm'].includes(curKind)) {
+        if ($('f-sel') && $('f-nums') && $('f-xp')) {
+          const nums = expand($('f-nums').value);
+          if (nums.length === 1) {
+            const info = lookupPrimaryPipe(nums[0], $('f-sel').value);
+            if (info) {
+              $('f-xp').value = info.plavka;
+              $('f-xa').value = info.party;
+              toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) от №${info.seq}`);
+            }
+          }
+        }
+        if ($('i-num') && $('i-pl')) {
+          const modalBtn = document.querySelector('[data-act="insgo"]');
+          const insAfterId = modalBtn ? modalBtn.dataset.id : null;
+          const basePipe = pipes.find(x => x.id === insAfterId);
+          if (basePipe) {
+            const nums = expand($('i-num').value);
+            if (nums.length === 1) {
+              const info = lookupPrimaryPipe(nums[0], basePipe.sort_id);
+              if (info) {
+                $('i-pl').value = info.plavka;
+                $('i-pa').value = info.party;
+                toast(`Подтянуты плавка (${info.plavka}) и партия (${info.party}) от №${info.seq}`);
+              }
+            }
+          }
+        }
+      }
+      return;
+    }
     case 'esave': { const v = $('e-num').value.trim().toUpperCase(); if (!v) return; if (!['rep', 'repm'].includes(curKind) && pipes.some(x => x.id !== d.id && x.pipe_number === v && !['rep', 'repm'].includes(x.kind))) return toast('Такой номер уже есть.'); patch(d.id, { pipe_number: v, kind: curKind || null, plavka: $('e-pl').value.trim() || null, party: $('e-pa').value.trim() || null }); return closeM(); }
     case 'insform': return insModal(d.id);
     case 'insgo': {
