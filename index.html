@@ -96,7 +96,11 @@
     border: 1px solid rgba(255, 255, 255, 0.1) !important;
     padding: 4px !important;
     gap: 4px !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
   }
+  #nav::-webkit-scrollbar { display: none !important; }
 
   @media (max-height: 550px) {
     #hdrbar { position: relative !important; top: auto !important; padding: 4px 8px !important; }
@@ -150,7 +154,7 @@
 </div>
 
 <script>
-// ===== Константы =====
+// ===== Константы и состояние =====
 const V = '\u0412', H = '\u041d', P = '\u041f', L = [V, H, P];
 const CY = ['-', 'N', H, V, 'ЗАК'];
 const RA = '\u0420/\u0410', OBR = '\u041e\u0411\u0420';
@@ -181,6 +185,89 @@ const toast = m => {
 
 const showErr = m => { const b = $('err-box'); b.style.display = m ? 'block' : 'none'; b.textContent = m || ''; };
 
+// ===== Локальный кэш отсортов в IndexedDB =====
+const IDB_NAME = 'PipeCacheDB', IDB_VER = 1, STORE_NAME = 'bad_pipes';
+let idb = null;
+
+function initCacheDB() {
+  return new Promise(resolve => {
+    if (!window.indexedDB) return resolve(null);
+    const req = indexedDB.open(IDB_NAME, IDB_VER);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(STORE_NAME)) {
+        const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        store.createIndex('pipe_number', 'pipe_number', { unique: false });
+        store.createIndex('created_at', 'created_at', { unique: false });
+      }
+    };
+    req.onsuccess = e => { idb = e.target.result; resolve(idb); };
+    req.onerror = () => resolve(null);
+  });
+}
+
+async function saveBadPipesToCache(list) {
+  if (!idb || !list || !list.length) return;
+  const tx = idb.transaction(STORE_NAME, 'readwrite');
+  const store = tx.objectStore(STORE_NAME);
+  list.forEach(p => {
+    store.put({
+      id: p.id,
+      pipe_number: String(p.pipe_number || '').trim().toUpperCase(),
+      diameter: String(p.diameter || '').trim(),
+      wall: String(p.wall || '').trim(),
+      grade: String(p.grade || '').trim().toUpperCase(),
+      plavka: p.plavka || '',
+      party: p.party || '',
+      shift_date: p.shift_date || '',
+      created_at: p.created_at || new Date().toISOString()
+    });
+  });
+}
+
+async function searchBadPipeCache(num, d, w, g) {
+  if (!idb) return null;
+  return new Promise(resolve => {
+    const tx = idb.transaction(STORE_NAME, 'readonly');
+    const store = tx.objectStore(STORE_NAME);
+    const index = store.index('pipe_number');
+    const req = index.getAll(num.trim().toUpperCase());
+    req.onsuccess = () => {
+      const matches = req.result || [];
+      const match = matches.find(p => p.diameter === d && p.wall === w && p.grade === g);
+      resolve(match || null);
+    };
+    req.onerror = () => resolve(null);
+  });
+}
+
+async function syncArchiveCache() {
+  if (!db || !navigator.onLine) return;
+  try {
+    const limitDate = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+    const { data } = await db
+      .from('pipes')
+      .select('id, pipe_number, plavka, party, uzk_def, uzk_minus, mpd1_val, mpd2_val, created_at, sortaments!inner(diameter, wall, grade, plavka, party), shifts!inner(shift_date)')
+      .gte('shifts.shift_date', limitDate)
+      .limit(1500);
+
+    if (data && data.length) {
+      const bads = data.filter(isBadPipe).map(p => ({
+        id: p.id,
+        pipe_number: p.pipe_number,
+        diameter: String(p.sortaments?.diameter || '').trim(),
+        wall: String(p.sortaments?.wall || '').trim(),
+        grade: String(p.sortaments?.grade || '').trim().toUpperCase(),
+        plavka: p.plavka || p.sortaments?.plavka || '',
+        party: p.party || p.sortaments?.party || '',
+        shift_date: p.shifts?.shift_date || '',
+        created_at: p.created_at
+      }));
+      await saveBadPipesToCache(bads);
+    }
+  } catch (e) {}
+}
+
 // ===== Время смен =====
 const kNow = () => Date.parse(new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Kyiv' }).replace(' ', 'T') + 'Z');
 const dms = d => Date.parse(d + 'T00:00:00Z');
@@ -196,6 +283,8 @@ const sTitle = s => (s.shift_type === 'D' ? '☀️ День' : '🌙 Ночь')
 
 // ===== Состояние =====
 let db, ch, pipes = [], sorts = [], msgs = [], cur = null, view = null, grace = null, tab = 'list', unread = 0, tick = null;
+let listFilter = 'all'; // 'all' | 'bad' | 'unmpd'
+let navCompact = localStorage.getItem('navCompact') === '1';
 let statLimit = null;
 const getStatPipes = () => {
   const n = parseInt(statLimit);
@@ -381,9 +470,9 @@ function isBadPipe(p) {
   return isUzkBad || isMpdBad;
 }
 
-// ===== Умный поиск первичной трубы / отсорта по архиву =====
+// ===== Поиск первичного отсорта (Смена -> IndexedDB кэш -> Архив Supabase) =====
 async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
-  if (!pipeNum || !sortId || !db) return null;
+  if (!pipeNum || !sortId) return null;
   const s = sortOf(sortId);
   if (!s) return null;
 
@@ -395,7 +484,7 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
   // 1. Поиск в текущей смене (СТРОГО ТОЛЬКО СРЕДИ ОТСОРТОВ / БРАКА)
   const localMatch = pipes.slice().reverse().find(p => {
     if (p.pipe_number.trim().toUpperCase() !== num) return false;
-    if (!isBadPipe(p)) return false; // Игнорируем годные трубы текущей смены!
+    if (!isBadPipe(p)) return false;
     const ps = sortOf(p.sort_id) || {};
     return String(ps.diameter || '').trim() === d &&
            String(ps.wall || '').trim() === w &&
@@ -411,37 +500,59 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
     };
   }
 
-  // 2. Поиск в архиве: ТОЛЬКО среди отсортов и ТОЛЬКО за последние 180 дней
-  try {
-    const limitDate = new Date(Date.now() - 180 * 86400000).toISOString().slice(0, 10);
+  // 2. Поиск в локальном кэше IndexedDB
+  const cachedMatch = await searchBadPipeCache(num, d, w, g);
+  if (cachedMatch) {
+    const dateStr = cachedMatch.shift_date ? fd(cachedMatch.shift_date) : '';
+    return {
+      plavka: cachedMatch.plavka || '',
+      party: cachedMatch.party || '',
+      infoStr: `из локального кэша отсортов${dateStr ? ' (' + dateStr + ')' : ''}`
+    };
+  }
 
-    const { data, error } = await db
+  // 3. Резервный запрос на сервер Supabase
+  if (!db || !navigator.onLine) return null;
+  try {
+    const limitDate = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+    const { data } = await db
       .from('pipes')
-      .select('plavka, party, uzk_def, uzk_minus, mpd1_val, mpd2_val, created_at, sortaments!inner(diameter, wall, grade, plavka, party), shifts!inner(shift_date)')
+      .select('id, plavka, party, uzk_def, uzk_minus, mpd1_val, mpd2_val, created_at, sortaments!inner(diameter, wall, grade, plavka, party), shifts!inner(shift_date)')
       .ilike('pipe_number', num)
       .gte('shifts.shift_date', limitDate)
       .order('created_at', { ascending: false })
-      .limit(30);
+      .limit(20);
 
-    if (error || !data || !data.length) return null;
+    if (!data || !data.length) return null;
 
-    // Фильтруем результаты по сортаменту и наличию брака (отсорта)
     const match = data.find(p => {
       const ps = p.sortaments || {};
-      const sameSort = String(ps.diameter || '').trim() === d &&
-                       String(ps.wall || '').trim() === w &&
-                       String(ps.grade || '').trim().toUpperCase() === g;
-      if (!sameSort) return false;
-
-      return isBadPipe(p);
+      return String(ps.diameter || '').trim() === d &&
+             String(ps.wall || '').trim() === w &&
+             String(ps.grade || '').trim().toUpperCase() === g &&
+             isBadPipe(p);
     });
 
     if (!match) return null;
     const ms = match.sortaments || {};
-    const dateStr = match.shifts?.shift_date ? fd(match.shifts.shift_date) : '';
-    return {
+    const resultPipe = {
+      id: match.id,
+      pipe_number: num,
+      diameter: d,
+      wall: w,
+      grade: g,
       plavka: match.plavka || ms.plavka || '',
       party: match.party || ms.party || '',
+      shift_date: match.shifts?.shift_date || '',
+      created_at: match.created_at
+    };
+
+    saveBadPipesToCache([resultPipe]);
+
+    const dateStr = match.shifts?.shift_date ? fd(match.shifts.shift_date) : '';
+    return {
+      plavka: resultPipe.plavka,
+      party: resultPipe.party,
       infoStr: `из архива отсортов от ${dateStr}`
     };
   } catch (e) {
@@ -463,6 +574,24 @@ async function fetchAll() {
   if (gap && fixTried !== key) { fixTried = key; db.rpc('renumber_shift', { p_shift: id }); }
   render();
   try { localStorage.setItem('snap', JSON.stringify({ cur, view, grace, pipes, sorts })); } catch (e) {}
+
+  if (pipes && pipes.length) {
+    const currentBads = pipes.filter(isBadPipe).map(p => {
+      const s = sortOf(p.sort_id) || {};
+      return {
+        id: p.id,
+        pipe_number: p.pipe_number,
+        diameter: String(s.diameter || '').trim(),
+        wall: String(s.wall || '').trim(),
+        grade: String(s.grade || '').trim().toUpperCase(),
+        plavka: p.plavka || s.plavka || '',
+        party: p.party || s.party || '',
+        shift_date: view?.shift_date || '',
+        created_at: p.created_at
+      };
+    });
+    saveBadPipesToCache(currentBads);
+  }
 }
 async function loadMsgs() {
   const { data } = await db.from('messages').select('*').order('created_at', { ascending: false }).limit(100);
@@ -596,9 +725,9 @@ function tabsDef() {
 }
 function navUpd() {
   $('nav').innerHTML = tabsDef().map(([k, i, n]) => `
-    <button data-tab="${k}" class="py-1.5 px-1 flex-1 min-w-[46px] shrink-0 relative rounded-xl transition-all duration-150 ${k === tab ? 'bg-blue-600 font-bold text-white shadow-lg shadow-blue-600/40' : 'text-slate-400 hover:text-white active:scale-95'}">
-      <div class="text-base leading-none mb-0.5">${i}</div>
-      <div class="text-[10px] font-semibold leading-none whitespace-nowrap truncate">${n}</div>
+    <button data-tab="${k}" class="py-1.5 ${navCompact ? 'px-2 min-w-[38px]' : 'px-2.5 min-w-[52px]'} shrink-0 flex-1 relative rounded-xl transition-all duration-150 ${k === tab ? 'bg-blue-600 font-bold text-white shadow-lg shadow-blue-600/40' : 'text-slate-400 hover:text-white active:scale-95'}">
+      <div class="${navCompact ? 'text-xl' : 'text-base'} leading-none ${navCompact ? '' : 'mb-0.5'}">${i}</div>
+      ${navCompact ? '' : `<div class="text-[10px] font-semibold leading-none whitespace-nowrap truncate">${n}</div>`}
       ${k === 'chat' && unread ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white font-extrabold rounded-full px-1.5 py-0.5 text-[9px] shadow-md border border-slate-900">${unread}</span>` : ''}
     </button>
   `).join('');
@@ -621,7 +750,7 @@ function render(force) {
 }
 function shiftBar() {
   const b = (s, l) => `<button data-act="vs" data-id="${s.id}" class="flex-1 py-2 rounded-xl text-sm ${view.id === s.id ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200 dark:bg-slate-700'}">${l}</button>`;
-  return `<div class="text-xs font-semibold text-slate-600 dark:text-slate-300 px-1">${sTitle(view)}</div>` + (grace ? `<div class="flex gap-1">${b(cur, 'Текущая')}${b(grace, 'Прошлая (доработка)')}</div>` : '');
+  return `<div class="text-xs font-semibold text-slate-600 dark:text-slate-300 px-1 mb-1">${sTitle(view)}</div>` + (grace ? `<div class="flex gap-1 mb-1">${b(cur, 'Текущая')}${b(grace, 'Прошлая (доработка)')}</div>` : '');
 }
 
 // ===== Список =====
@@ -676,17 +805,33 @@ function rowHTML(p) {
 }
 
 function rList() {
-  const uzkSw = role() === 'uzk' ? `<div class="flex gap-1 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl">${[['input', '✏️ 1-й оператор (ввод)'], ['view', '👁 2-й оператор (просмотр)']].map(([k, n]) => `<button data-act="uzkmode" data-v="${k}" class="flex-1 py-1.5 rounded-lg text-sm transition-all ${(viewOnly() ? 'view' : 'input') === k ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${n}</button>`).join('')}</div>` : '';
-  let last = null, h = shiftBar() + uzkSw + (uzkish() && !viewOnly() && !sel.on && pipes.length ? '<div class="flex justify-end"><button data-act="seltoggle" class="px-3 py-1 rounded-xl bg-gray-200 dark:bg-slate-800 text-sm font-semibold">☑ Выбрать несколько</button></div>' : '');
-  if (!pipes.length) h += '<p class="text-center text-gray-400 py-8">Список пуст' + (uzkish() ? '. Добавьте трубы во вкладке «Сортамент».' : '.') + '</p>';
-  pipes.forEach(p => {
+  const uzkSw = role() === 'uzk' ? `<div class="flex gap-1 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl mb-2">${[['input', '✏️ 1-й оператор (ввод)'], ['view', '👁 2-й оператор (просмотр)']].map(([k, n]) => `<button data-act="uzkmode" data-v="${k}" class="flex-1 py-1.5 rounded-lg text-sm transition-all ${(viewOnly() ? 'view' : 'input') === k ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${n}</button>`).join('')}</div>` : '';
+  
+  const filterBtns = `<div class="flex gap-1 mb-2 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl text-xs font-semibold">
+    ${[['all', 'Все'], ['bad', '🔴 Только брак'], ['unmpd', '⏳ Не пров. МПД']].map(([f, label]) => `
+      <button data-act="setfilter" data-f="${f}" class="flex-1 py-1.5 rounded-lg transition-all ${listFilter === f ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${label}</button>
+    `).join('')}
+  </div>`;
+
+  let last = null;
+  let h = shiftBar() + uzkSw + filterBtns + (uzkish() && !viewOnly() && !sel.on && pipes.length ? '<div class="flex justify-end mb-1"><button data-act="seltoggle" class="px-3 py-1 rounded-xl bg-gray-200 dark:bg-slate-800 text-sm font-semibold">☑ Выбрать несколько</button></div>' : '');
+  
+  const visiblePipes = pipes.filter(p => {
+    if (listFilter === 'bad') return isBadPipe(p);
+    if (listFilter === 'unmpd') return p.mpd1_val === '-' || p.mpd2_val === '-';
+    return true;
+  });
+
+  if (!visiblePipes.length) h += '<p class="text-center text-gray-400 py-8">' + (pipes.length ? 'Нет труб по выбранному фильтру' : 'Список пуст') + '</p>';
+  
+  visiblePipes.forEach(p => {
     if (p.sort_id !== last) {
       last = p.sort_id; const s = sortOf(p.sort_id);
       if (s) h += `<div class="text-xs text-slate-500 font-semibold px-1 pt-2 font-num">${esc(s.diameter)} x ${esc(s.wall)} ${esc(s.grade)}${s.plavka ? ' · пл. ' + esc(s.plavka) : ''}${s.party ? ' · парт. ' + esc(s.party) : ''}</div>`;
     }
     h += rowHTML(p);
   });
-  if (uzkish() && !viewOnly() && pipes.length && !sel.on) h += '<button data-act="addend" class="w-full py-3 rounded-2xl bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-600/30">➕ Добавить трубы в конец списка</button>';
+  if (uzkish() && !viewOnly() && pipes.length && !sel.on) h += '<button data-act="addend" class="w-full py-3 rounded-2xl bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-600/30 mt-2">➕ Добавить трубы в конец списка</button>';
   $('v-list').innerHTML = h; jumpVis();
 }
 function updRow(id, rt) {
@@ -1054,7 +1199,7 @@ function rStat() {
     `<pre class="bg-white rounded-2xl p-4 shadow-sm whitespace-pre-wrap font-sans text-sm border border-slate-200/80 dark:border-slate-800" style="user-select:text">${esc(reportText(activePipes))}</pre>` + mb('share', 'Поделиться текстом', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200') + mb('copy', 'Копировать текст', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200') : '<p class="text-center text-gray-400 py-8">Пока нет данных</p>');
   if (!pipes.length) return;
 
-  const cap = `Отчёт · смена ${letter(view.shift_date, view.shift_type)} · ${sDate(view)} ${view.shift_type === 'D' ? 'день' : 'ночь'}`;
+  const cap = `Отчёт · смена ${letter(view.shift_date, view.shift_type)} · ${sDate(view)}`;
   const box = $('rep-imgs');
 
   uzkBlocks(activePipes, p => sortOf(p.sort_id)).forEach(b => drawBlock(b, cap).then(bl => {
@@ -1178,7 +1323,8 @@ function rSet() {
   const ck = (k, n) => `<label class="flex items-center gap-3 py-2"><input type="checkbox" data-col="${k}" ${cols[k] ? 'checked' : ''} class="w-6 h-6"> ${n}</label>`;
   const adm = role() === 'admin';
   $('v-set').innerHTML = `<div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-1">Показывать колонки (на этом телефоне)</h3>${ck('uzk', 'УЗК — отсорт')}${ck('minus', 'УЗК — минус (стенка)')}${ck('mpd', 'МПД')}${ck('curve', 'Кривая')}</div>
-  <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-2">Режим</h3><div class="grid grid-cols-3 gap-1 text-center text-sm bg-slate-200 dark:bg-slate-800 p-1 rounded-xl">${[['auto', '🌓 Авто'], ['day', '☀️ День'], ['night', '🌙 Ночь']].map(([k, n]) => `<button data-act="themeset" data-v="${k}" class="py-2 rounded-lg font-medium transition-all ${theme === k ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-700 dark:text-slate-300'}">${n}</button>`).join('')}</div><p class="text-xs text-gray-500 mt-1">Авто: тёмная тема в ночную смену (19–07)</p></div>
+  <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-2">Режим интерфейса</h3><div class="grid grid-cols-3 gap-1 text-center text-sm bg-slate-200 dark:bg-slate-800 p-1 rounded-xl mb-2">${[['auto', '🌓 Авто'], ['day', '☀️ День'], ['night', '🌙 Ночь']].map(([k, n]) => `<button data-act="themeset" data-v="${k}" class="py-2 rounded-lg font-medium transition-all ${theme === k ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-700 dark:text-slate-300'}">${n}</button>`).join('')}</div><p class="text-xs text-gray-500 mb-2">Авто: тёмная тема в ночную смену (19–07)</p>
+  <label class="flex items-center gap-3 py-2 border-t border-slate-200 dark:border-slate-800"><input type="checkbox" data-act="togglecompact" ${navCompact ? 'checked' : ''} class="w-6 h-6"> Компактное меню (только иконки)</label></div>
   <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-1">🚨 Воздушная тревога (Дніпро)</h3>
     <label class="flex items-center gap-3 py-2"><input type="checkbox" data-alerts="1" ${alertsOn() ? 'checked' : ''} class="w-6 h-6"> Показывать баннер на 10 секунд</label>
     <p id="alert-status" class="text-xs text-gray-500">${alertStatusText()}</p>${mb('alerttest', 'Проверить баннер', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !text-base')}
@@ -1426,6 +1572,12 @@ document.addEventListener('click', async e => {
       const ids = [...sel.ids], { error } = await db.rpc('delete_pipes', { p_ids: ids }); if (error) return toast(error.message);
       sel.on = false; sel.ids.clear(); selBar(); toast('Удалено: ' + ids.length); return fetchAll();
     }
+    case 'setfilter': listFilter = d.f; return rList();
+    case 'togglecompact':
+      navCompact = e.target.checked;
+      localStorage.setItem('navCompact', navCompact ? '1' : '0');
+      navUpd();
+      return;
     case 'kind': {
       curKind = d.k;
       $('kinds').innerHTML = kindChips(curKind);
@@ -1566,9 +1718,11 @@ document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id
 $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && !lockModal) closeM(); });
 
 // ===== Старт =====
-function init() {
+async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   applyTheme();
+  await initCacheDB();
+  syncArchiveCache();
   const c = window.APP_CONFIG || {};
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(c.url || '') || (c.key || '').length < 20) { setStatus('Нет ключей', 'bg-red-600'); return; }
   db = window.supabase.createClient(c.url, c.key);
@@ -1580,6 +1734,7 @@ function init() {
   window.addEventListener('online', () => { 
     updQueueBadge();
     flushPendingQ();
+    syncArchiveCache();
     if (ses.uid && view) fetchAll(); 
   });
   window.addEventListener('offline', updQueueBadge);
