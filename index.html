@@ -100,7 +100,6 @@
   }
   #nav::-webkit-scrollbar { display: none !important; }
 
-  /* Автоматическое скрытие меню при разделении экрана (малая высота окна) */
   @media (max-height: 550px) {
     #nav { display: none !important; }
     body { padding-bottom: 0 !important; }
@@ -259,6 +258,60 @@ async function syncArchiveCache() {
   } catch (e) {}
 }
 
+// ===== Поиск соседних номеров для Умных Проб (N-1 / N+1) =====
+async function lookupAdjacentPipeGlobal(pipeNum) {
+  if (!pipeNum) return null;
+  const raw = pipeNum.trim().toUpperCase();
+  const m = raw.match(/^([A-ZА-Я]*?)(\d+)$/);
+  if (!m) return null;
+
+  const prefix = m[1];
+  const digits = m[2];
+  const val = parseInt(digits, 10);
+  const padLen = digits.length;
+
+  const adjNums = [
+    prefix + String(val - 1).padStart(padLen, '0'),
+    prefix + String(val + 1).padStart(padLen, '0')
+  ];
+
+  // 1. Поиск среди труб текущей смены
+  const localMatch = pipes.slice().reverse().find(p => adjNums.includes(p.pipe_number.trim().toUpperCase()));
+  if (localMatch) {
+    const s = sortOf(localMatch.sort_id) || {};
+    return {
+      plavka: localMatch.plavka || s.plavka || '',
+      party: localMatch.party || s.party || '',
+      sort_id: localMatch.sort_id,
+      infoStr: `по соседней трубе №${localMatch.pipe_number} (тек. смена)`
+    };
+  }
+
+  // 2. Запрос в Supabase
+  if (!db || !navigator.onLine) return null;
+  try {
+    const { data } = await db
+      .from('pipes')
+      .select('plavka, party, sort_id, pipe_number, sortaments(diameter, wall, grade, plavka, party)')
+      .in('pipe_number', adjNums)
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    if (data && data.length) {
+      const p = data[0];
+      const s = p.sortaments || {};
+      return {
+        plavka: p.plavka || s.plavka || '',
+        party: p.party || s.party || '',
+        sort_id: p.sort_id,
+        infoStr: `по соседней трубе №${p.pipe_number} из архива`
+      };
+    }
+  } catch (e) {}
+
+  return null;
+}
+
 // ===== Время смен =====
 const kNow = () => Date.parse(new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Kyiv' }).replace(' ', 'T') + 'Z');
 const dms = d => Date.parse(d + 'T00:00:00Z');
@@ -274,7 +327,7 @@ const sTitle = s => (s.shift_type === 'D' ? '☀️ День' : '🌙 Ночь')
 
 // ===== Состояние =====
 let db, ch, pipes = [], sorts = [], msgs = [], cur = null, view = null, grace = null, tab = 'list', unread = 0, tick = null;
-let listFilter = 'all'; // 'all' | 'bad' | 'unmpd'
+let listFilter = 'all'; 
 let navCompact = localStorage.getItem('navCompact') === '1';
 let statLimit = null;
 const getStatPipes = () => {
@@ -461,94 +514,90 @@ function isBadPipe(p) {
   return isUzkBad || isMpdBad;
 }
 
-// ===== Поиск первичного отсорта =====
-async function lookupPrimaryPipeGlobal(pipeNum, sortId) {
-  if (!pipeNum || !sortId) return null;
-  const s = sortOf(sortId);
-  if (!s) return null;
-
+// ===== Поиск первичного отсорта / соседней трубы =====
+async function lookupPrimaryPipeGlobal(pipeNum, sortId, isProbe = false) {
+  if (!pipeNum) return null;
   const num = pipeNum.trim().toUpperCase();
-  const d = String(s.diameter || '').trim();
-  const w = String(s.wall || '').trim();
-  const g = String(s.grade || '').trim().toUpperCase();
 
-  // 1. Поиск в текущей смене среди брака
-  const localMatch = pipes.slice().reverse().find(p => {
-    if (p.pipe_number.trim().toUpperCase() !== num) return false;
-    if (!isBadPipe(p)) return false;
-    const ps = sortOf(p.sort_id) || {};
-    return String(ps.diameter || '').trim() === d &&
-           String(ps.wall || '').trim() === w &&
-           String(ps.grade || '').trim().toUpperCase() === g;
-  });
-
-  if (localMatch) {
-    const ms = sortOf(localMatch.sort_id) || {};
-    return {
-      plavka: localMatch.plavka || ms.plavka || '',
-      party: localMatch.party || ms.party || '',
-      infoStr: `из отсортов тек. смены (№${localMatch.seq})`
-    };
+  // Если это проба — первым делом ищем по соседним номерам (N-1, N+1)
+  if (isProbe) {
+    const adj = await lookupAdjacentPipeGlobal(num);
+    if (adj) return adj;
   }
 
-  // 2. Поиск в локальном кэше IndexedDB
-  const cachedMatch = await searchBadPipeCache(num, d, w, g);
-  if (cachedMatch) {
-    const dateStr = cachedMatch.shift_date ? fd(cachedMatch.shift_date) : '';
-    return {
-      plavka: cachedMatch.plavka || '',
-      party: cachedMatch.party || '',
-      infoStr: `из локального кэша отсортов${dateStr ? ' (' + dateStr + ')' : ''}`
-    };
-  }
+  const s = sortOf(sortId);
+  if (s) {
+    const d = String(s.diameter || '').trim();
+    const w = String(s.wall || '').trim();
+    const g = String(s.grade || '').trim().toUpperCase();
 
-  // 3. Запрос на сервер Supabase
-  if (!db || !navigator.onLine) return null;
-  try {
-    const limitDate = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
-    const { data } = await db
-      .from('pipes')
-      .select('id, plavka, party, uzk_def, uzk_minus, mpd1_val, mpd2_val, created_at, sortaments!inner(diameter, wall, grade, plavka, party), shifts!inner(shift_date)')
-      .ilike('pipe_number', num)
-      .gte('shifts.shift_date', limitDate)
-      .order('created_at', { ascending: false })
-      .limit(20);
-
-    if (!data || !data.length) return null;
-
-    const match = data.find(p => {
-      const ps = p.sortaments || {};
+    // 1. Поиск в текущей смене среди брака
+    const localMatch = pipes.slice().reverse().find(p => {
+      if (p.pipe_number.trim().toUpperCase() !== num) return false;
+      if (!isBadPipe(p)) return false;
+      const ps = sortOf(p.sort_id) || {};
       return String(ps.diameter || '').trim() === d &&
              String(ps.wall || '').trim() === w &&
-             String(ps.grade || '').trim().toUpperCase() === g &&
-             isBadPipe(p);
+             String(ps.grade || '').trim().toUpperCase() === g;
     });
 
-    if (!match) return null;
-    const ms = match.sortaments || {};
-    const resultPipe = {
-      id: match.id,
-      pipe_number: num,
-      diameter: d,
-      wall: w,
-      grade: g,
-      plavka: match.plavka || ms.plavka || '',
-      party: match.party || ms.party || '',
-      shift_date: match.shifts?.shift_date || '',
-      created_at: match.created_at
-    };
+    if (localMatch) {
+      const ms = sortOf(localMatch.sort_id) || {};
+      return {
+        plavka: localMatch.plavka || ms.plavka || '',
+        party: localMatch.party || ms.party || '',
+        infoStr: `из отсортов тек. смены (№${localMatch.seq})`
+      };
+    }
 
-    saveBadPipesToCache([resultPipe]);
+    // 2. Поиск в локальном кэше IndexedDB
+    const cachedMatch = await searchBadPipeCache(num, d, w, g);
+    if (cachedMatch) {
+      const dateStr = cachedMatch.shift_date ? fd(cachedMatch.shift_date) : '';
+      return {
+        plavka: cachedMatch.plavka || '',
+        party: cachedMatch.party || '',
+        infoStr: `из локального кэша отсортов${dateStr ? ' (' + dateStr + ')' : ''}`
+      };
+    }
 
-    const dateStr = match.shifts?.shift_date ? fd(match.shifts.shift_date) : '';
-    return {
-      plavka: resultPipe.plavka,
-      party: resultPipe.party,
-      infoStr: `из архива отсортов от ${dateStr}`
-    };
-  } catch (e) {
-    return null;
+    // 3. Запрос на сервер Supabase
+    if (db && navigator.onLine) {
+      try {
+        const limitDate = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+        const { data } = await db
+          .from('pipes')
+          .select('id, plavka, party, uzk_def, uzk_minus, mpd1_val, mpd2_val, created_at, sortaments!inner(diameter, wall, grade, plavka, party), shifts!inner(shift_date)')
+          .ilike('pipe_number', num)
+          .gte('shifts.shift_date', limitDate)
+          .order('created_at', { ascending: false })
+          .limit(20);
+
+        if (data && data.length) {
+          const match = data.find(p => {
+            const ps = p.sortaments || {};
+            return String(ps.diameter || '').trim() === d &&
+                   String(ps.wall || '').trim() === w &&
+                   String(ps.grade || '').trim().toUpperCase() === g &&
+                   isBadPipe(p);
+          });
+
+          if (match) {
+            const ms = match.sortaments || {};
+            const dateStr = match.shifts?.shift_date ? fd(match.shifts.shift_date) : '';
+            return {
+              plavka: match.plavka || ms.plavka || '',
+              party: match.party || ms.party || '',
+              infoStr: `из архива отсортов от ${dateStr}`
+            };
+          }
+        }
+      } catch (e) {}
+    }
   }
+
+  // Если точный отсорт не найден, пробуем найти соседний номер
+  return await lookupAdjacentPipeGlobal(num);
 }
 
 // ===== Данные и реальное время =====
@@ -857,8 +906,8 @@ async function insModal(id, pre) {
   let pl = pre.pl !== undefined ? pre.pl : (p.plavka || s.plavka || '');
   let pa = pre.pa !== undefined ? pre.pa : (p.party || s.party || '');
 
-  if (['rep', 'repm'].includes(curKind)) {
-    const info = await lookupPrimaryPipeGlobal(p.pipe_number, p.sort_id);
+  if (['rep', 'repm', 'probe'].includes(curKind)) {
+    const info = await lookupPrimaryPipeGlobal(p.pipe_number, p.sort_id, curKind === 'probe');
     if (info) {
       pl = info.plavka || pl;
       pa = info.party || pa;
@@ -866,7 +915,7 @@ async function insModal(id, pre) {
   }
 
   modal('<h3 class="font-bold text-center text-lg">' + (pre.msg ? esc(pre.msg) + '<br>' : '') + 'Вставить после №' + p.seq + ' (' + esc(p.pipe_number) + ')</h3>' +
-    '<p class="text-xs text-gray-500">Плавка и партия подставлены от этой трубы или из первичного отсорта.</p>' +
+    '<p class="text-xs text-gray-500">Плавка и партия подставлены от этой трубы или из первичного отсорта / соседней пробы.</p>' +
     inp('i-num', 'Номер(а) трубы (обязательно)', 'autocapitalize="characters" class="font-num"') + `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` +
     inp('i-pl', 'Плавка', `value="${esc(pl)}"`) + inp('i-pa', 'Плавка/Партия', `value="${esc(pa)}"`) +
     mb('insgo', 'Вставить', 'bg-emerald-600 text-white', `data-id="${id}"`) + mb('close', 'Готово', 'text-gray-500'));
@@ -910,8 +959,8 @@ document.addEventListener('input', async e => {
     const a = expand(e.target.value);
     $('f-prev').textContent = a.length ? `Будет добавлено: ${a.length} (${a[0]}${a.length > 1 ? ' … ' + a[a.length - 1] : ''})` : '';
     
-    if (['rep', 'repm'].includes(curKind) && a.length === 1 && $('f-sel')?.value) {
-      const info = await lookupPrimaryPipeGlobal(a[0], $('f-sel').value);
+    if (['rep', 'repm', 'probe'].includes(curKind) && a.length === 1 && $('f-sel')?.value) {
+      const info = await lookupPrimaryPipeGlobal(a[0], $('f-sel').value, curKind === 'probe');
       if (info) {
         if ($('f-xp')) $('f-xp').value = info.plavka;
         if ($('f-xa')) $('f-xa').value = info.party;
@@ -922,12 +971,12 @@ document.addEventListener('input', async e => {
 
   if (e.target.id === 'i-num') {
     const a = expand(e.target.value);
-    if (['rep', 'repm'].includes(curKind) && a.length === 1) {
+    if (['rep', 'repm', 'probe'].includes(curKind) && a.length === 1) {
       const modalBtn = document.querySelector('[data-act="insgo"]');
       const insAfterId = modalBtn ? modalBtn.dataset.id : null;
       const basePipe = pipes.find(x => x.id === insAfterId);
       if (basePipe) {
-        const info = await lookupPrimaryPipeGlobal(a[0], basePipe.sort_id);
+        const info = await lookupPrimaryPipeGlobal(a[0], basePipe.sort_id, curKind === 'probe');
         if (info) {
           if ($('i-pl')) $('i-pl').value = info.plavka;
           if ($('i-pa')) $('i-pa').value = info.party;
@@ -959,8 +1008,8 @@ async function inheritFor(sid) {
   const numInput = $('f-nums') ? $('f-nums').value.trim() : '';
   const nums = expand(numInput);
   
-  if (['rep', 'repm'].includes(curKind) && nums.length === 1) {
-    const info = await lookupPrimaryPipeGlobal(nums[0], sid);
+  if (['rep', 'repm', 'probe'].includes(curKind) && nums.length === 1) {
+    const info = await lookupPrimaryPipeGlobal(nums[0], sid, curKind === 'probe');
     if (info) {
       defPl = info.plavka || defPl;
       defPa = info.party || defPa;
@@ -978,8 +1027,8 @@ async function sortSave() {
   const g = id => $(id).value.trim(), nums = expand(g('f-nums')), selId = g('f-sel');
   if (!nums.length) return toast('Введите номера труб');
   if (!selId && (!g('f-d') || !g('f-w'))) return toast('Нужны диаметр и стенка');
-  const have = new Set(pipes.map(p => p.pipe_number)), fresh = selId && ['rep', 'repm'].includes(curKind) ? nums : nums.filter(n => !have.has(n));
-  if (!fresh.length) return toast('Все номера уже есть в смене' + (selId ? '. Для повтора выберите тип «Повтор»' : ''));
+  const have = new Set(pipes.map(p => p.pipe_number)), fresh = selId && ['rep', 'repm', 'probe'].includes(curKind) ? nums : nums.filter(n => !have.has(n));
+  if (!fresh.length) return toast('Все номера уже есть в смене' + (selId ? '. Для повтора/пробы выберите соответствующий тип' : ''));
   let sid = selId, created = null;
   if (!sid) {
     const { data, error } = await db.from('sortaments').insert({ shift_id: view.id, plavka: g('f-p'), diameter: g('f-d'), wall: g('f-w'), grade: g('f-g'), party: g('f-n'), special: 'curve' }).select().single();
@@ -1549,11 +1598,11 @@ document.addEventListener('click', async e => {
     case 'kind': {
       curKind = d.k;
       $('kinds').innerHTML = kindChips(curKind);
-      if (['rep', 'repm'].includes(curKind)) {
+      if (['rep', 'repm', 'probe'].includes(curKind)) {
         if ($('f-sel') && $('f-nums') && $('f-xp')) {
           const nums = expand($('f-nums').value);
           if (nums.length === 1) {
-            const info = await lookupPrimaryPipeGlobal(nums[0], $('f-sel').value);
+            const info = await lookupPrimaryPipeGlobal(nums[0], $('f-sel').value, curKind === 'probe');
             if (info) {
               $('f-xp').value = info.plavka;
               $('f-xa').value = info.party;
@@ -1568,7 +1617,7 @@ document.addEventListener('click', async e => {
           if (basePipe) {
             const nums = expand($('i-num').value);
             if (nums.length === 1) {
-              const info = await lookupPrimaryPipeGlobal(nums[0], basePipe.sort_id);
+              const info = await lookupPrimaryPipeGlobal(nums[0], basePipe.sort_id, curKind === 'probe');
               if (info) {
                 $('i-pl').value = info.plavka;
                 $('i-pa').value = info.party;
@@ -1580,12 +1629,12 @@ document.addEventListener('click', async e => {
       }
       return;
     }
-    case 'esave': { const v = $('e-num').value.trim().toUpperCase(); if (!v) return; if (!['rep', 'repm'].includes(curKind) && pipes.some(x => x.id !== d.id && x.pipe_number === v && !['rep', 'repm'].includes(x.kind))) return toast('Такой номер уже есть.'); patch(d.id, { pipe_number: v, kind: curKind || null, plavka: $('e-pl').value.trim() || null, party: $('e-pa').value.trim() || null }); return closeM(); }
+    case 'esave': { const v = $('e-num').value.trim().toUpperCase(); if (!v) return; if (!['rep', 'repm', 'probe'].includes(curKind) && pipes.some(x => x.id !== d.id && x.pipe_number === v && !['rep', 'repm', 'probe'].includes(x.kind))) return toast('Такой номер уже есть.'); patch(d.id, { pipe_number: v, kind: curKind || null, plavka: $('e-pl').value.trim() || null, party: $('e-pa').value.trim() || null }); return closeM(); }
     case 'insform': return insModal(d.id);
     case 'insgo': {
       const p = pipes.find(x => x.id === d.id), nums = expand($('i-num').value); if (!p || !nums.length) return toast('Введите номер трубы');
       const s = sortOf(p.sort_id) || {}, pl = $('i-pl').value.trim(), pa = $('i-pa').value.trim(), kind = curKind;
-      const have = new Set(pipes.map(x => x.pipe_number)), fresh = ['rep', 'repm'].includes(kind) ? nums : nums.filter(n => !have.has(n)); if (!fresh.length) return toast('Эти номера уже есть в смене.');
+      const have = new Set(pipes.map(x => x.pipe_number)), fresh = ['rep', 'repm', 'probe'].includes(kind) ? nums : nums.filter(n => !have.has(n)); if (!fresh.length) return toast('Эти номера уже есть в смене.');
       let last = null, done = 0;
       for (let i = 0; i < fresh.length; i++) {
         const { data, error } = await db.rpc('insert_pipe', { p_shift: view.id, p_sort: p.sort_id, p_after: p.seq + i, p_number: fresh[i], p_plavka: pl === (s.plavka || '') ? '' : pl, p_party: pa === (s.party || '') ? '' : pa, p_kind: kind, p_by: ses.name });
