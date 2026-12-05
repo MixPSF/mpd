@@ -258,8 +258,8 @@ async function syncArchiveCache() {
   } catch (e) {}
 }
 
-// ===== Поиск соседних номеров для Умных Проб (N-1 / N+1) =====
-async function lookupAdjacentPipeGlobal(pipeNum) {
+// ===== Поиск соседних номеров для Умных Проб (N-1 / N+1) с проверкой сортамента =====
+async function lookupAdjacentPipeGlobal(pipeNum, sortId) {
   if (!pipeNum) return null;
   const raw = pipeNum.trim().toUpperCase();
   const m = raw.match(/^([A-ZА-Я]*?)(\d+)$/);
@@ -275,13 +275,28 @@ async function lookupAdjacentPipeGlobal(pipeNum) {
     prefix + String(val + 1).padStart(padLen, '0')
   ];
 
-  // 1. Поиск среди труб текущей смены
-  const localMatch = pipes.slice().reverse().find(p => adjNums.includes(p.pipe_number.trim().toUpperCase()));
+  const s = sortId ? sortOf(sortId) : null;
+  const d = s ? String(s.diameter || '').trim() : '';
+  const w = s ? String(s.wall || '').trim() : '';
+  const g = s ? String(s.grade || '').trim().toUpperCase() : '';
+
+  // 1. Поиск среди труб текущей смены (фильтруем по сортаменту)
+  const localMatch = pipes.slice().reverse().find(p => {
+    if (!adjNums.includes(p.pipe_number.trim().toUpperCase())) return false;
+    if (s) {
+      const ps = sortOf(p.sort_id) || {};
+      return String(ps.diameter || '').trim() === d &&
+             String(ps.wall || '').trim() === w &&
+             String(ps.grade || '').trim().toUpperCase() === g;
+    }
+    return true;
+  });
+
   if (localMatch) {
-    const s = sortOf(localMatch.sort_id) || {};
+    const ms = sortOf(localMatch.sort_id) || {};
     return {
-      plavka: localMatch.plavka || s.plavka || '',
-      party: localMatch.party || s.party || '',
+      plavka: localMatch.plavka || ms.plavka || '',
+      party: localMatch.party || ms.party || '',
       sort_id: localMatch.sort_id,
       infoStr: `по соседней трубе №${localMatch.pipe_number} (тек. смена)`
     };
@@ -290,25 +305,120 @@ async function lookupAdjacentPipeGlobal(pipeNum) {
   // 2. Запрос в Supabase
   if (!db || !navigator.onLine) return null;
   try {
-    const { data } = await db
+    let query = db
       .from('pipes')
-      .select('plavka, party, sort_id, pipe_number, sortaments(diameter, wall, grade, plavka, party)')
-      .in('pipe_number', adjNums)
+      .select('plavka, party, sort_id, pipe_number, sortaments!inner(diameter, wall, grade, plavka, party)')
+      .in('pipe_number', adjNums);
+
+    if (s) {
+      query = query
+        .eq('sortaments.diameter', d)
+        .eq('sortaments.wall', w)
+        .eq('sortaments.grade', g);
+    }
+
+    const { data } = await query
       .order('created_at', { ascending: false })
       .limit(1);
 
     if (data && data.length) {
       const p = data[0];
-      const s = p.sortaments || {};
+      const ms = p.sortaments || {};
       return {
-        plavka: p.plavka || s.plavka || '',
-        party: p.party || s.party || '',
+        plavka: p.plavka || ms.plavka || '',
+        party: p.party || ms.party || '',
         sort_id: p.sort_id,
         infoStr: `по соседней трубе №${p.pipe_number} из архива`
       };
     }
   } catch (e) {}
 
+  return null;
+}
+
+// ===== Поиск первичного отсорта / соседней пробы =====
+async function lookupPrimaryPipeGlobal(pipeNum, sortId, isProbe = false) {
+  if (!pipeNum) return null;
+  const num = pipeNum.trim().toUpperCase();
+
+  // 1. Для проб — поиск по соседним номерам (N-1, N+1) с учётом сортамента
+  if (isProbe) {
+    return await lookupAdjacentPipeGlobal(num, sortId);
+  }
+
+  // 2. Для Повторов (rep, repm) — поиск СТРОГО по точному номеру трубы и сортаменту
+  const s = sortOf(sortId);
+  if (!s) return null;
+
+  const d = String(s.diameter || '').trim();
+  const w = String(s.wall || '').trim();
+  const g = String(s.grade || '').trim().toUpperCase();
+
+  // Поиск в текущей смене среди брака
+  const localMatch = pipes.slice().reverse().find(p => {
+    if (p.pipe_number.trim().toUpperCase() !== num) return false;
+    if (!isBadPipe(p)) return false;
+    const ps = sortOf(p.sort_id) || {};
+    return String(ps.diameter || '').trim() === d &&
+           String(ps.wall || '').trim() === w &&
+           String(ps.grade || '').trim().toUpperCase() === g;
+  });
+
+  if (localMatch) {
+    const ms = sortOf(localMatch.sort_id) || {};
+    return {
+      plavka: localMatch.plavka || ms.plavka || '',
+      party: localMatch.party || ms.party || '',
+      infoStr: `из отсортов тек. смены (№${localMatch.seq})`
+    };
+  }
+
+  // Поиск в локальном кэше IndexedDB
+  const cachedMatch = await searchBadPipeCache(num, d, w, g);
+  if (cachedMatch) {
+    const dateStr = cachedMatch.shift_date ? fd(cachedMatch.shift_date) : '';
+    return {
+      plavka: cachedMatch.plavka || '',
+      party: cachedMatch.party || '',
+      infoStr: `из локального кэша отсортов${dateStr ? ' (' + dateStr + ')' : ''}`
+    };
+  }
+
+  // Запрос на сервер Supabase
+  if (db && navigator.onLine) {
+    try {
+      const limitDate = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
+      const { data } = await db
+        .from('pipes')
+        .select('id, plavka, party, uzk_def, uzk_minus, mpd1_val, mpd2_val, created_at, sortaments!inner(diameter, wall, grade, plavka, party), shifts!inner(shift_date)')
+        .ilike('pipe_number', num)
+        .gte('shifts.shift_date', limitDate)
+        .order('created_at', { ascending: false })
+        .limit(20);
+
+      if (data && data.length) {
+        const match = data.find(p => {
+          const ps = p.sortaments || {};
+          return String(ps.diameter || '').trim() === d &&
+                 String(ps.wall || '').trim() === w &&
+                 String(ps.grade || '').trim().toUpperCase() === g &&
+                 isBadPipe(p);
+        });
+
+        if (match) {
+          const ms = match.sortaments || {};
+          const dateStr = match.shifts?.shift_date ? fd(match.shifts.shift_date) : '';
+          return {
+            plavka: match.plavka || ms.plavka || '',
+            party: match.party || ms.party || '',
+            infoStr: `из архива отсортов от ${dateStr}`
+          };
+        }
+      }
+    } catch (e) {}
+  }
+
+  // ДЛЯ ПОВТОРОВ НЕ ИЩЕМ ПО СОСЕДНИМ НОМЕРАМ!
   return null;
 }
 
@@ -512,92 +622,6 @@ function isBadPipe(p) {
   const isUzkBad = (p.uzk_def && p.uzk_def !== 'N') || p.uzk_minus != null;
   const isMpdBad = ['Н', 'В', 'ЗАК'].includes(p.mpd1_val) || ['Н', 'В', 'ЗАК'].includes(p.mpd2_val);
   return isUzkBad || isMpdBad;
-}
-
-// ===== Поиск первичного отсорта / соседней трубы =====
-async function lookupPrimaryPipeGlobal(pipeNum, sortId, isProbe = false) {
-  if (!pipeNum) return null;
-  const num = pipeNum.trim().toUpperCase();
-
-  // Если это проба — первым делом ищем по соседним номерам (N-1, N+1)
-  if (isProbe) {
-    const adj = await lookupAdjacentPipeGlobal(num);
-    if (adj) return adj;
-  }
-
-  const s = sortOf(sortId);
-  if (s) {
-    const d = String(s.diameter || '').trim();
-    const w = String(s.wall || '').trim();
-    const g = String(s.grade || '').trim().toUpperCase();
-
-    // 1. Поиск в текущей смене среди брака
-    const localMatch = pipes.slice().reverse().find(p => {
-      if (p.pipe_number.trim().toUpperCase() !== num) return false;
-      if (!isBadPipe(p)) return false;
-      const ps = sortOf(p.sort_id) || {};
-      return String(ps.diameter || '').trim() === d &&
-             String(ps.wall || '').trim() === w &&
-             String(ps.grade || '').trim().toUpperCase() === g;
-    });
-
-    if (localMatch) {
-      const ms = sortOf(localMatch.sort_id) || {};
-      return {
-        plavka: localMatch.plavka || ms.plavka || '',
-        party: localMatch.party || ms.party || '',
-        infoStr: `из отсортов тек. смены (№${localMatch.seq})`
-      };
-    }
-
-    // 2. Поиск в локальном кэше IndexedDB
-    const cachedMatch = await searchBadPipeCache(num, d, w, g);
-    if (cachedMatch) {
-      const dateStr = cachedMatch.shift_date ? fd(cachedMatch.shift_date) : '';
-      return {
-        plavka: cachedMatch.plavka || '',
-        party: cachedMatch.party || '',
-        infoStr: `из локального кэша отсортов${dateStr ? ' (' + dateStr + ')' : ''}`
-      };
-    }
-
-    // 3. Запрос на сервер Supabase
-    if (db && navigator.onLine) {
-      try {
-        const limitDate = new Date(Date.now() - 60 * 86400000).toISOString().slice(0, 10);
-        const { data } = await db
-          .from('pipes')
-          .select('id, plavka, party, uzk_def, uzk_minus, mpd1_val, mpd2_val, created_at, sortaments!inner(diameter, wall, grade, plavka, party), shifts!inner(shift_date)')
-          .ilike('pipe_number', num)
-          .gte('shifts.shift_date', limitDate)
-          .order('created_at', { ascending: false })
-          .limit(20);
-
-        if (data && data.length) {
-          const match = data.find(p => {
-            const ps = p.sortaments || {};
-            return String(ps.diameter || '').trim() === d &&
-                   String(ps.wall || '').trim() === w &&
-                   String(ps.grade || '').trim().toUpperCase() === g &&
-                   isBadPipe(p);
-          });
-
-          if (match) {
-            const ms = match.sortaments || {};
-            const dateStr = match.shifts?.shift_date ? fd(match.shifts.shift_date) : '';
-            return {
-              plavka: match.plavka || ms.plavka || '',
-              party: match.party || ms.party || '',
-              infoStr: `из архива отсортов от ${dateStr}`
-            };
-          }
-        }
-      } catch (e) {}
-    }
-  }
-
-  // Если точный отсорт не найден, пробуем найти соседний номер
-  return await lookupAdjacentPipeGlobal(num);
 }
 
 // ===== Данные и реальное время =====
