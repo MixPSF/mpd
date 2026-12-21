@@ -138,6 +138,62 @@ document.addEventListener('click', async e => {
     }
     case 'admshift': { if (!confirm('Удалить эту смену из архива?')) return; if (await admRpc('admin_delete_shift', { p_id: arch.det.sh.id })) { arch.det = null; arch.rows = null; toast('Смена удалена'); rArch(); } return; }
     case 'admrel': { if (await admRpc('admin_release_user', { p_id: d.id })) toast('Вход для этой учётки освобождён'); return; }
+    case 'grole':
+      window._gRole = d.r;
+      return rSet();
+    case 'mkgust': {
+      const gn = ($('g-name') && $('g-name').value || '').trim();
+      const gr = window._gRole || 'mpd';
+      const { data, error } = await db.rpc('create_app_invite', {
+        p_kind: 'guest', p_role: gr, p_guest_name: gn || null,
+        p_admin_token: ses.adm || null, p_creator_id: ses.uid || null, p_creator_sid: SID
+      });
+      if (error) return toast(error.message);
+      if (!data || !data.ok) return toast('Не удалось создать приглашение: ' + ((data && data.error) || 'ошибка'));
+      if ($('g-name')) $('g-name').value = '';
+      return inviteShareModal(data);
+    }
+    case 'admmkinv': {
+      const { data, error } = await db.rpc('create_app_invite', {
+        p_kind: 'member', p_role: d.r, p_guest_name: null,
+        p_admin_token: ses.adm, p_creator_id: null, p_creator_sid: null
+      });
+      if (error) return toast(error.message);
+      if (!data || !data.ok) return toast('Не удалось создать инвайт: ' + ((data && data.error) || 'ошибка'));
+      rAdmin();
+      return inviteShareModal(data);
+    }
+    case 'admrevinv': {
+      if (await admRpc('admin_revoke_app_invite', { p_id: d.id })) { toast('Приглашение отозвано'); rAdmin(); }
+      return;
+    }
+    case 'invshare': {
+      if (navigator.share) { try { await navigator.share({ title: d.t, text: d.t + '\n' + d.u }); return; } catch (er) { if (er.name === 'AbortError') return; } }
+      return share(d.u, true);
+    }
+    case 'invcopy': return share(d.u, true);
+    case 'invav': {
+      st.nm = ($('inv-name') && $('inv-name').value) || '';
+      st.av = d.a;
+      return startUI('invite');
+    }
+    case 'invredeem': {
+      const iv = st.inv || {};
+      const nm = iv.kind === 'member' ? (($('inv-name') && $('inv-name').value) || '').trim() : (iv.guest_name || '');
+      if (iv.kind === 'member' && nm.length < 2) return toast('Имя — минимум 2 символа');
+      const { data, error } = await db.rpc('redeem_app_invite', {
+        p_token: st.invTok, p_name: nm, p_avatar: st.av, p_sid: SID
+      });
+      if (error) return toast(error.message);
+      if (!data || !data.ok) {
+        const em = { name_taken: 'Такое имя уже занято', name_reserved: 'Это имя зарезервировано', expired: 'Срок ссылки истёк', used: 'Ссылка уже использована', revoked: 'Приглашение отозвано', bad_name: 'Имя должно быть от 2 до 30 символов' }[data && data.error] || 'Ошибка входа';
+        return toast(em);
+      }
+      try { history.replaceState(null, '', location.pathname); } catch (er) {}
+      ses = { ws: true, uid: data.user_id, name: data.name, avatar: data.avatar, role: data.role, pin: false, is_guest: !!data.is_guest };
+      saveS();
+      return enter();
+    }
     case 'admedit': return admEditModal(d.id);
     case 'admrole': {
       admEditRole = d.r;
@@ -239,7 +295,13 @@ async function init() {
   });
   window.addEventListener('offline', updQueueBadge);
 
-  if (ses.uid) enter(); else if (ses.ws) toUsers(); else startWs();
+  const invParam = new URLSearchParams(location.search).get('invite');
+  if (invParam) {
+    st.invTok = invParam;
+    const { data, error } = await db.rpc('check_app_invite', { p_token: invParam });
+    st.inv = error ? { ok: false, error: 'not_found' } : (data || { ok: false, error: 'not_found' });
+    startUI('invite');
+  } else if (ses.uid) enter(); else if (ses.ws) toUsers(); else startWs();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ses.uid && cur) { heartbeat(); rollover(); fetchAll(); loadMsgs(); } });
 }
 try { init(); } catch (e) { setStatus('ОШИБКА', 'bg-red-600'); showErr(e.message); }

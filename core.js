@@ -84,14 +84,23 @@ const inp = (id, ph, ex) => `<input id="${id}" placeholder="${ph}" ${ex || ''} c
 // ===== Вход =====
 const ADMIN_UID = '00000000-0000-0000-0000-000000000001';
 let lockModal = false;
-async function loadUsers() { const { data, error } = await db.from('users').select('id,name,avatar,has_pin,role').order('name'); if (error) { const f = await db.from('users').select('id,name,avatar,has_pin').order('name'); st.users = f.data || []; } else st.users = data || []; }
+async function loadUsers() {
+  try { await db.rpc('cleanup_expired_guests'); } catch (e) {}
+  const { data, error } = await db.from('users').select('id,name,avatar,has_pin,role,is_guest,active').order('name');
+  if (error) {
+    const f = await db.from('users').select('id,name,avatar,has_pin,role').order('name');
+    st.users = f.data || [];
+  } else {
+    st.users = (data || []).filter(u => u.active !== false);
+  }
+}
 const admLink = () => mb('admform', '🛠 Вход для администратора', 'text-gray-500 !text-base');
 function startUI(step) {
   st.step = step; $('app').classList.add('hidden'); $('nav').classList.add('hidden'); $('online').classList.add('hidden'); $('start').classList.remove('hidden'); $('hdr').textContent = 'Цех МПД / УЗК';
   let h = '';
   if (step === 'ws') h = (st.wsExists ? card('Пароль цеха', inp('w-pass', 'Пароль цеха', 'type="password"') + mb('ws', 'Продолжить', 'bg-blue-600 text-white'))
     : card('Пароль цеха ещё не задан', '<p class="text-sm text-gray-600">Его задаёт администратор: войдите как администратор ниже.</p>')) + admLink();
-  if (step === 'users') h = card('Кто вы?', st.users.map(u => `<button data-act="pick" data-id="${u.id}" class="w-full py-3 px-3 text-left bg-gray-100 dark:bg-slate-800 rounded-xl font-semibold flex items-center justify-between gap-2"><span class="truncate">${esc(u.avatar)} ${esc(u.name)} ${u.has_pin ? '🔒' : ''}</span>${u.role && ROLES[u.role] ? `<span class="text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold shrink-0">${ROLES[u.role]}</span>` : ''}</button>`).join('') + mb('newuser', '➕ Новый пользователь', 'bg-blue-600 text-white')) + admLink();
+  if (step === 'users') h = card('Кто вы?', st.users.map(u => `<button data-act="pick" data-id="${u.id}" class="w-full py-3 px-3 text-left bg-gray-100 dark:bg-slate-800 rounded-xl font-semibold flex items-center justify-between gap-2"><span class="truncate">${esc(u.avatar)} ${esc(u.name)} ${u.has_pin ? '🔒' : ''}</span>${u.is_guest ? '<span class="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold shrink-0">гость</span>' : ''}${u.role && ROLES[u.role] ? `<span class="text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold shrink-0">${ROLES[u.role]}</span>` : ''}</button>`).join('') + mb('newuser', '➕ Новый пользователь', 'bg-blue-600 text-white')) + admLink();
   if (step === 'new') h = card('Новый пользователь', inp('n-name', 'Имя / ник', `value="${esc(st.nm)}" maxlength="30"`) +
     '<div class="grid grid-cols-8 gap-1">' + AVS.map(a => `<button data-act="av" data-a="${a}" class="text-2xl py-1 rounded-lg ${a === st.av ? 'bg-blue-200 dark:bg-blue-900' : ''}">${a}</button>`).join('') + '</div>' +
     mb('create', 'Создать', 'bg-blue-600 text-white') + mb('users', 'Назад', 'text-gray-500')) + admLink();
@@ -104,6 +113,21 @@ function startUI(step) {
       roleBlock + mb('login', 'Войти', 'bg-emerald-700 text-white') + mb('users', 'Назад', 'text-gray-500'));
   }
   if (step === 'adm') h = card('Администратор', inp('ad-login', 'Логин', 'value="admin" autocapitalize="none" autocomplete="off"') + inp('ad-pass', 'Пароль', 'type="password"') + mb('admlogin', 'Войти', 'bg-emerald-700 text-white') + mb('admback', 'Назад', 'text-gray-500'));
+  if (step === 'invite') {
+    const iv = st.inv || {};
+    if (!iv.ok) {
+      const msg = { expired: 'Срок действия приглашения истёк.', used: 'Эта ссылка уже была использована.', revoked: 'Приглашение отозвано.' }[iv.error] || 'Приглашение не найдено.';
+      h = card('Приглашение недействительно', `<p class="text-sm text-gray-600 dark:text-slate-300">${msg}</p>` + mb('admback', 'К обычному входу', 'bg-blue-600 text-white'));
+    } else if (iv.kind === 'guest') {
+      const exp = iv.expires_at ? ' до ' + hhmm(iv.expires_at) : '';
+      h = card('🎫 Гостевой вход на смену', `<div class="text-center space-y-1"><div class="text-lg font-bold">${esc(iv.guest_name || 'Гость')}</div><div class="text-sm text-gray-600 dark:text-slate-300">Роль: <b>${ROLES[iv.role] || iv.role}</b>${exp}</div><p class="text-xs text-gray-500 dark:text-slate-400">После окончания смены учётная запись отключится автоматически, но ваше имя останется в отчётах.</p></div>` + mb('invredeem', 'Войти на смену', 'bg-emerald-700 text-white') + mb('admback', 'Отмена', 'text-gray-500'));
+    } else {
+      h = card('🎟 Приглашение в цех', `<div class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-center text-sm font-bold">Роль: ${ROLES[iv.role] || iv.role}</div>` +
+        inp('inv-name', 'Ваше имя / ник', `value="${esc(st.nm)}" maxlength="30"`) +
+        '<div class="grid grid-cols-8 gap-1">' + AVS.map(a => `<button data-act="invav" data-a="${a}" class="text-2xl py-1 rounded-lg ${a === st.av ? 'bg-blue-200 dark:bg-blue-900' : ''}">${a}</button>`).join('') + '</div>' +
+        mb('invredeem', 'Создать и войти', 'bg-emerald-700 text-white') + mb('admback', 'Отмена', 'text-gray-500'));
+    }
+  }
   $('start').innerHTML = h; applyLook();
 }
 async function startWs() { const { data } = await db.rpc('ws_exists'); st.wsExists = !!data; startUI('ws'); }
@@ -157,11 +181,16 @@ async function enter() {
     const { data: rs } = await db.rpc('resume_session', { p_id: ses.uid, p_sid: SID });
     if (rs === 'busy') { toast('Эта учётная запись открыта на другом устройстве'); return logout(true); }
     if (rs === 'gone') { toast('Учётная запись удалена'); return logout(true); }
-    const { data: meRow } = await db.from('users').select('name,avatar,role').eq('id', ses.uid).maybeSingle();
+    const { data: meRow } = await db.from('users').select('name,avatar,role,is_guest,guest_expires_at,active').eq('id', ses.uid).maybeSingle();
+    if (meRow && (meRow.active === false || (meRow.is_guest && meRow.guest_expires_at && new Date(meRow.guest_expires_at) < new Date()))) {
+      toast('Срок гостевого доступа истёк');
+      return logout(true);
+    }
     if (meRow) {
       ses.name = meRow.name || ses.name;
       ses.avatar = meRow.avatar || ses.avatar;
       if (meRow.role && ROLES[meRow.role]) ses.role = meRow.role;
+      ses.is_guest = !!meRow.is_guest;
       saveS();
     }
   }
@@ -262,3 +291,16 @@ function shiftBar() {
   return `<div class="text-xs font-semibold text-slate-600 dark:text-slate-300 px-1 mb-1">${sTitle(view)}</div>` + (grace ? `<div class="flex gap-1 mb-1">${b(cur, 'Текущая')}${b(grace, 'Прошлая (доработка)')}</div>` : '');
 }
 
+
+function inviteShareModal(res) {
+  const url = location.origin + location.pathname + '?invite=' + encodeURIComponent(res.token);
+  const exp = res.expires_at ? hhmm(res.expires_at) : '';
+  const title = res.kind === 'guest' ? `🎫 Гость на смену (${ROLES[res.role] || res.role})` : `🎟 Инвайт на 1 час (${ROLES[res.role] || res.role})`;
+  modal(`<h3 class="font-bold text-center text-lg">${title}</h3>` +
+    (res.guest_name ? `<p class="text-sm text-center font-semibold">${esc(res.guest_name)}</p>` : '') +
+    `<p class="text-xs text-center text-gray-500 dark:text-slate-400">Одноразовая ссылка · действует до <b>${exp}</b></p>` +
+    `<input id="inv-url" readonly value="${esc(url)}" class="w-full border-2 p-2.5 rounded-xl text-xs font-num">` +
+    mb('invshare', '📤 Поделиться', 'bg-blue-600 text-white', `data-u="${esc(url)}" data-t="${esc(title)}"`) +
+    mb('invcopy', '📋 Копировать ссылку', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200', `data-u="${esc(url)}"`) +
+    mb('close', 'Готово', 'text-gray-500'));
+}
