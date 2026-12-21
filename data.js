@@ -375,7 +375,7 @@ function startRT() {
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => {
       if (msgs.some(m => m.id === p.new.id)) return; msgs.push(p.new);
-      if (tab === 'chat') rChat(); else if (p.new.user_id !== ses.uid) { unread++; navUpd(); buzz(30); }
+      if (tab === 'chat') rChat(); else if (p.new.user_id !== ses.uid) { unread++; navUpd(); buzz(30); chatNotice(p.new); }
     })
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'messages' }, p => {
       msgs = msgs.filter(m => m.id !== p.old.id);

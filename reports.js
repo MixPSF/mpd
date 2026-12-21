@@ -7,7 +7,7 @@ function mpdReport() {
   const LB = D ? ['07:00–11:00', '11:00–15:00', '15:00–19:00'] : ['19:00–23:00', '23:00–03:00', '03:00–07:00'];
   const hourK = iso => +new Date(iso).toLocaleString('sv-SE', { timeZone: 'Europe/Kyiv' }).slice(11, 13);
   const win = iso => iso ? Math.min(2, Math.floor(((((hourK(iso) - start) % 24) + 24) % 24) / 4)) : -1;
-  const W = [0, 1, 2].map(() => ({ pass: 0, sizes: new Map() })), T = { pass: 0, sizes: new Map() };
+  const W = [0, 1, 2].map(() => ({ pass: 0, good: 0, sizes: new Map() })), T = { pass: 0, good: 0, sizes: new Map() };
   const sz = (m, s) => { const k = [s.diameter, s.wall, s.grade].map(x => String(x || '').trim().toUpperCase()).join('|'); if (!m.has(k)) m.set(k, { label: `${f(s.diameter)}*${f(s.wall)} ${s.grade || ''}`.trim(), a: 0, b: 0, pls: new Map() }); return m.get(k); };
   let lastPl = '';
   pipes.forEach(p => {
@@ -20,11 +20,20 @@ function mpdReport() {
       const w = win(e.at); if (w < 0) return;
       const x = sz(W[w].sizes, s); if (!x.pls.has(pl)) x.pls.set(pl, { a: 0, b: 0 }); if (bad) x.pls.get(pl)[k ? 'b' : 'a']++;
     });
-    if (ends[0].v !== '-' && ends[1].v !== '-') { T.pass++; if (ends[0].at && ends[1].at) W[win(new Date(ends[0].at) > new Date(ends[1].at) ? ends[0].at : ends[1].at)].pass++; }
+    if (ends[0].v !== '-' && ends[1].v !== '-') {
+      const ok = !mpdBad(ends[0].v) && !mpdBad(ends[1].v);
+      T.pass++;
+      if (ok) T.good++;
+      if (ends[0].at && ends[1].at) {
+        const wi = win(new Date(ends[0].at) > new Date(ends[1].at) ? ends[0].at : ends[1].at);
+        W[wi].pass++;
+        if (ok) W[wi].good++;
+      }
+    }
   });
   const wt = i => {
     const w = W[i];
-    let t = `${LB[i]}\nПрошло ${w.pass} ${trub(w.pass)}`;
+    let t = `${LB[i]}\nПрошло ${w.pass} ${trub(w.pass)}` + (w.pass ? `\nГодных (МПД) ${w.good} (${pc1(w.good, w.pass)}%)` : '');
     w.sizes.forEach(x => {
       t += '\n' + x.label;
       let totA = 0, totB = 0;
@@ -38,7 +47,7 @@ function mpdReport() {
     });
     return t;
   };
-  let tot = `Всего за смену\nПрошло ${T.pass} ${trub(T.pass)}`; const tb = [...T.sizes.values()].map(x => `${x.label}\nОтсорт МПД1 ${x.a}\nОтсорт МПД2 ${x.b}`);
+  let tot = `Всего за смену\nПрошло ${T.pass} ${trub(T.pass)}` + (T.pass ? `\nГодных (МПД) ${T.good} (${pc1(T.good, T.pass)}%)` : ''); const tb = [...T.sizes.values()].map(x => `${x.label}\nОтсорт МПД1 ${x.a}\nОтсорт МПД2 ${x.b}`);
   if (tb.length) tot += '\n' + tb.join('\n\n');
   return `За смену ${sDate(view)} ${D ? 'день' : 'ночь'}\n\n` + [0, 1, 2].map(wt).join('\n\n') + '\n\n' + tot;
 }

@@ -34,6 +34,26 @@ document.addEventListener('click', async e => {
     case 'rnopen': return rnOpen('batch');
     case 'selrename': return rnOpen('sel');
     case 'rnapply': return applyBatchRename();
+    case 'toggletab':
+      if (e.target.checked) delete hiddenTabs[d.k]; else hiddenTabs[d.k] = 1;
+      saveHiddenTabs();
+      navUpd();
+      return;
+    case 'tabswork':
+      hiddenTabs = {};
+      allTabsDef().forEach(([k]) => { if (!ALWAYS_TABS.has(k)) hiddenTabs[k] = 1; });
+      saveHiddenTabs();
+      navUpd();
+      rSet();
+      toast('Оставлены только Список и Опции');
+      return;
+    case 'tabsall':
+      hiddenTabs = {};
+      saveHiddenTabs();
+      navUpd();
+      rSet();
+      toast('Все вкладки показаны');
+      return;
     case 'togglecompact':
       navCompact = e.target.checked;
       localStorage.setItem('navCompact', navCompact ? '1' : '0');

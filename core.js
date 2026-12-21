@@ -175,7 +175,10 @@ function rollover() {
 }
 
 // ===== Вкладки =====
-function tabsDef() {
+let hiddenTabs = JSON.parse(localStorage.getItem('hiddenTabs') || '{}');
+const saveHiddenTabs = () => localStorage.setItem('hiddenTabs', JSON.stringify(hiddenTabs));
+const ALWAYS_TABS = new Set(['list', 'set', 'admin']);
+function allTabsDef() {
   const r = role(), t = [['list', '📋', 'Список']];
   if (uzkish() && !viewOnly()) t.push(['sort', '➕', 'Сортамент']);
   t.push(['stat', '📊', 'Отчёт']);
@@ -185,6 +188,33 @@ function tabsDef() {
   t.push(['chat', '💬', 'Чат'], ['set', '⚙️', 'Опции']);
   if (r === 'admin') t.push(['admin', '🛡', 'Админ']);
   return t;
+}
+function tabsDef() {
+  return allTabsDef().filter(([k]) => ALWAYS_TABS.has(k) || !hiddenTabs[k]);
+}
+let chatPopT = null;
+function chatNotice(m) {
+  let el = $('chat-pop');
+  if (!el) {
+    el = document.createElement('button');
+    el.id = 'chat-pop';
+    el.type = 'button';
+    el.className = 'hidden fixed inset-x-3 z-[85] bg-slate-900/95 text-white border border-blue-500/70 rounded-2xl p-3 shadow-2xl text-left backdrop-blur-md active:scale-[0.99] transition-all';
+    el.style.top = 'calc(var(--hh, 52px) + 8px)';
+    el.addEventListener('click', () => {
+      el.classList.add('hidden');
+      clearTimeout(chatPopT);
+      if (hiddenTabs.chat) { delete hiddenTabs.chat; saveHiddenTabs(); }
+      setTab('chat');
+    });
+    document.body.appendChild(el);
+  }
+  const txt = String(m.text || '').replace(/\s+/g, ' ').trim();
+  const short = txt.length > 90 ? txt.slice(0, 90) + '…' : txt;
+  el.innerHTML = `<div class="flex items-center justify-between gap-2 text-xs text-blue-300 font-bold mb-0.5"><span>💬 ${esc(m.avatar || '')} ${esc(m.name || 'Чат')}</span><span class="opacity-80">Открыть ›</span></div><div class="text-sm font-medium text-white truncate">${esc(short)}</div>`;
+  el.classList.remove('hidden');
+  clearTimeout(chatPopT);
+  chatPopT = setTimeout(() => el.classList.add('hidden'), 5000);
 }
 function navUpd() {
   $('nav').innerHTML = tabsDef().map(([k, i, n]) => `
@@ -199,7 +229,7 @@ function setTab(t) {
   document.body.classList.remove('kb');
   if (document.activeElement) document.activeElement.blur();
 
-  tab = t; if (t === 'chat') unread = 0;
+  tab = t; if (t === 'chat') { unread = 0; const cp = $('chat-pop'); if (cp) cp.classList.add('hidden'); }
   ['list', 'sort', 'stat', 'arch', 'cal', 'ban', 'chat', 'set', 'admin'].forEach(x => $('v-' + x).classList.toggle('hidden', x !== t));
   sel.on = false; sel.ids.clear(); selBar(); $('jump').classList.add('hidden');
   navUpd(); layoutVars(); applyLook(); render(true);
