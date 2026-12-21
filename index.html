@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="ru">
 <head>
@@ -965,9 +964,6 @@ function startRT() {
       render();
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => {
-      if (typeof handleRealtimeMessageInsert === 'function') {
-        handleRealtimeMessageInsert(p.new);
-      }
       if (msgs.some(m => m.id === p.new.id)) return; msgs.push(p.new);
       if (tab === 'chat') rChat(); else if (p.new.user_id !== ses.uid) { unread++; navUpd(); buzz(30); }
     })
@@ -983,7 +979,7 @@ function startRT() {
     .on('broadcast', { event: 'banner' }, m => onBanner(m.payload))
     .on('presence', { event: 'sync' }, () => { const n = Object.keys(ch.presenceState()).length; $('online').textContent = '👥 ' + n; })
     .subscribe(async s => {
-      if (s === 'SUBSCRIBED') { window.rtSubAt = Date.now(); setStatus('Онлайн', 'bg-emerald-700'); await ch.track({ uid: ses.uid, name: ses.name, avatar: ses.avatar, role: ses.role }); if (view) fetchAll(); }
+      if (s === 'SUBSCRIBED') { setStatus('Онлайн', 'bg-emerald-700'); await ch.track({ uid: ses.uid, name: ses.name, avatar: ses.avatar, role: ses.role }); if (view) fetchAll(); }
       else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) setStatus('Нет связи', 'bg-red-600');
     });
 }
@@ -1051,8 +1047,7 @@ function tabsDef() {
   return t;
 }
 function navUpd() {
-  const visibleTabs = typeof filterVisibleTabs === 'function' ? filterVisibleTabs(tabsDef()) : tabsDef();
-  $('nav').innerHTML = visibleTabs.map(([k, i, n]) => `
+  $('nav').innerHTML = tabsDef().map(([k, i, n]) => `
     <button data-tab="${k}" class="py-1.5 ${navCompact ? 'px-2 min-w-[38px]' : 'px-2.5 min-w-[52px]'} shrink-0 flex-1 relative rounded-xl transition-all duration-150 ${k === tab ? 'bg-blue-600 font-bold text-white shadow-lg shadow-blue-600/40' : 'text-slate-400 hover:text-white active:scale-95'}">
       <div class="${navCompact ? 'text-xl' : 'text-base'} leading-none ${navCompact ? '' : 'mb-0.5'}">${i}</div>
       ${navCompact ? '' : `<div class="text-[11px] font-semibold leading-none whitespace-nowrap truncate">${n}</div>`}
@@ -1461,8 +1456,7 @@ function mpdReport() {
   };
   let tot = `Всего за смену\nПрошло ${T.pass} ${trub(T.pass)}`; const tb = [...T.sizes.values()].map(x => `${x.label}\nОтсорт МПД1 ${x.a}\nОтсорт МПД2 ${x.b}`);
   if (tb.length) tot += '\n' + tb.join('\n\n');
-  const goodBlock = typeof renderMpdGoodBlock === 'function' ? renderMpdGoodBlock(pipes) : '';
-  return `За смену ${sDate(view)} ${D ? 'день' : 'ночь'}\n\n` + [0, 1, 2].map(wt).join('\n\n') + '\n\n' + tot + (goodBlock ? '\n\n' + goodBlock : '');
+  return `За смену ${sDate(view)} ${D ? 'день' : 'ночь'}\n\n` + [0, 1, 2].map(wt).join('\n\n') + '\n\n' + tot;
 }
 
 const cutsOf = p => (p.mpd1_val === 'ЗАК' ? 1 : 0) + (p.mpd2_val === 'ЗАК' ? 1 : 0);
@@ -1726,7 +1720,6 @@ function rSet() {
     ${localStorage.getItem('pushOn') === '1' ? mb('pushoff', 'Отключить уведомления', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !text-base') + mb('pushtest', 'Прислать тестовое уведомление', 'bg-gray-200 dark:bg-slate-800 text-gray-800 dark:text-slate-200 !text-base') : mb('pushon', 'Включить уведомления', 'bg-blue-600 text-white !text-base')}
     <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">Уведомление приходит в шторку телефона, даже если приложение свёрнуто или закрыто.</p></div>
   ${lookHTML()}
-  ${typeof renderFeedbackFormHtml === 'function' ? renderFeedbackFormHtml(ses.role, ses.is_guest) : ''}
   <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 text-sm space-y-1"><div>${esc(ses.avatar)} <b>${esc(ses.name)}</b> · ${RN[ses.role]}${ses.pin ? ' · 🔒' : ''}</div></div>` +
     (adm ? '' : mb('pin', ses.pin ? 'Изменить / убрать пароль учётки' : 'Защитить учётку паролем', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200')) + mb('logout', adm ? 'Выйти' : 'Сменить пользователя / роль', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200') +
     (adm ? '' : mb('delme', 'Удалить мою учётную запись', 'bg-red-100 text-red-700'));
@@ -2154,7 +2147,5 @@ async function init() {
 }
 try { init(); } catch (e) { setStatus('ОШИБКА', 'bg-red-600'); showErr(e.message); }
 </script>
-<script src="index_3_patch.js"></script>
 </body>
 </html>
-```
