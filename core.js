@@ -86,13 +86,20 @@ const ADMIN_UID = '00000000-0000-0000-0000-000000000001';
 let lockModal = false;
 async function loadUsers() {
   try { await db.rpc('cleanup_expired_guests'); } catch (e) {}
-  const { data, error } = await db.from('users').select('id,name,avatar,has_pin,role,is_guest,active,approved').order('name');
-  if (error) {
-    const f = await db.from('users').select('id,name,avatar,has_pin,role').order('name');
-    st.users = f.data || [];
-  } else {
-    st.users = (data || []).filter(u => u.active !== false);
+  let res = await db.from('users').select('id,name,avatar,has_pin,role,is_guest,active,approved').order('name');
+  if (res.error) {
+    res = await db.from('users').select('id,name,avatar,has_pin,role').order('name');
   }
+  if (res.error) {
+    res = await db.from('users').select('id,name,avatar,has_pin').order('name');
+  }
+  if (res.error) {
+    showErr('Ошибка загрузки пользователей: ' + res.error.message);
+    st.users = [];
+    return;
+  }
+  showErr('');
+  st.users = (res.data || []).filter(u => u.active !== false);
 }
 const admLink = () => mb('admform', '🛠 Вход для администратора', 'text-gray-500 !text-base');
 function startUI(step) {
