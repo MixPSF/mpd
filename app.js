@@ -138,6 +138,26 @@ document.addEventListener('click', async e => {
     }
     case 'admshift': { if (!confirm('Удалить эту смену из архива?')) return; if (await admRpc('admin_delete_shift', { p_id: arch.det.sh.id })) { arch.det = null; arch.rows = null; toast('Смена удалена'); rArch(); } return; }
     case 'admrel': { if (await admRpc('admin_release_user', { p_id: d.id })) toast('Вход для этой учётки освобождён'); return; }
+    case 'admedit': return admEditModal(d.id);
+    case 'admrole': {
+      admEditRole = d.r;
+      const box = $('ae-roles');
+      if (box) box.innerHTML = Object.keys(ROLES).map(r => `<button data-act="admrole" data-r="${r}" class="py-2.5 rounded-xl font-bold ${r === admEditRole ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200'}">${ROLES[r]}</button>`).join('');
+      return;
+    }
+    case 'admeditsave': {
+      const name = ($('ae-name') && $('ae-name').value || '').trim();
+      if (name.length < 2) return toast('Имя — минимум 2 символа');
+      const { data, error } = await db.rpc('admin_update_user', { p_token: ses.adm, p_id: d.id, p_name: name, p_role: admEditRole });
+      if (error) return toast(error.message);
+      if (data === 'bad_token') return toast('Сессия администратора устарела — войдите заново');
+      if (data === 'name_taken') return toast('Такое имя уже занято');
+      if (data === 'name_reserved') return toast('Это имя зарезервировано');
+      if (data !== 'ok') return toast('Не удалось сохранить: ' + data);
+      closeM();
+      toast('Сохранено');
+      return rAdmin();
+    }
     case 'pushon': return pushEnable();
     case 'pushoff': return pushOff();
     case 'pushtest': { const r = await sendPush([ses.role], '🔔 Проверка', 'Если вы видите это — уведомления работают', { onlyUser: ses.uid, tag: 'test' }); return toast(r.error ? 'Ошибка: ' + r.error : r.sent ? 'Отправлено, ждите уведомление' : !r.subs ? 'Подписка не найдена' : 'Не доставлено'); }

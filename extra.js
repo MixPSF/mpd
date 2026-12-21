@@ -78,16 +78,28 @@ function rSet() {
     <p class="text-xs text-gray-500 dark:text-slate-400 mt-1">Уведомление приходит в шторку телефона, даже если приложение свёрнуто или закрыто.</p></div>
   ${lookHTML()}
   <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 text-sm space-y-1"><div>${esc(ses.avatar)} <b>${esc(ses.name)}</b> · ${RN[ses.role]}${ses.pin ? ' · 🔒' : ''}</div></div>` +
-    (adm ? '' : mb('pin', ses.pin ? 'Изменить / убрать пароль учётки' : 'Защитить учётку паролем', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200')) + mb('logout', adm ? 'Выйти' : 'Сменить пользователя / роль', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200') +
+    (adm ? '' : mb('pin', ses.pin ? 'Изменить / убрать пароль учётки' : 'Защитить учётку паролем', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200')) + mb('logout', adm ? 'Выйти' : 'Сменить пользователя', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200') +
     (adm ? '' : mb('delme', 'Удалить мою учётную запись', 'bg-red-100 text-red-700'));
 }
 async function rAdmin() {
   const [{ data: ex }] = await Promise.all([db.rpc('ws_exists'), loadUsers()]);
   $('v-admin').innerHTML = card('Пароль цеха', `<p class="text-sm">${ex ? '✅ задан' : '⚠️ не задан — сотрудники не смогут войти'}</p>` + mb('admwsform', ex ? 'Сменить пароль цеха' : 'Задать пароль цеха', 'bg-blue-600 text-white !text-base')) +
-    card('Учётные записи (' + st.users.length + ')', st.users.map(u => `<div class="flex items-center gap-2 py-1 border-b"><span class="flex-1 break-all">${esc(u.avatar)} <b>${esc(u.name)}</b> ${u.has_pin ? '🔒' : ''}</span>${u.has_pin ? `<button data-act="admreset" data-id="${u.id}" class="px-3 py-2 bg-gray-200 dark:bg-slate-700 rounded-xl text-sm">🔑 сброс</button>` : ''}<button data-act="admrel" data-id="${u.id}" class="px-3 py-2 bg-gray-200 dark:bg-slate-700 rounded-xl text-sm" title="Освободить вход">🔓</button><button data-act="admdel" data-id="${u.id}" class="px-3 py-2 bg-red-100 text-red-700 rounded-xl text-sm">🗑</button></div>`).join('') || '<p class="text-gray-400 text-sm">Пока нет пользователей</p>') +
+    card('Учётные записи (' + st.users.length + ')', st.users.map(u => `<div class="flex items-center gap-2 py-1 border-b"><span class="flex-1 break-all">${esc(u.avatar)} <b>${esc(u.name)}</b> ${u.has_pin ? '🔒' : ''} ${u.role && ROLES[u.role] ? `<span class="text-[11px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 font-bold">${ROLES[u.role]}</span>` : `<span class="text-[11px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-bold">без роли</span>`}</span><button data-act="admedit" data-id="${u.id}" class="px-2.5 py-2 bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-200 rounded-xl text-sm" title="Редактировать">✏️</button>${u.has_pin ? `<button data-act="admreset" data-id="${u.id}" class="px-2.5 py-2 bg-gray-200 dark:bg-slate-700 rounded-xl text-sm" title="Сбросить PIN">🔑</button>` : ''}<button data-act="admrel" data-id="${u.id}" class="px-2.5 py-2 bg-gray-200 dark:bg-slate-700 rounded-xl text-sm" title="Освободить вход">🔓</button><button data-act="admdel" data-id="${u.id}" class="px-2.5 py-2 bg-red-100 text-red-700 rounded-xl text-sm" title="Удалить">🗑</button></div>`).join('') || '<p class="text-gray-400 text-sm">Пока нет пользователей</p>') +
     card('Архив смен', '<p class="text-sm text-gray-600 dark:text-slate-400">Две последние смены (текущая и прошлая) не удаляются.</p>' + inp('ar-before', 'Удалить смены раньше даты', `type="date" value="${addDays(curKey().date, -180)}"`) + mb('admarch', 'Удалить смены раньше даты', 'bg-red-100 text-red-700 !text-base') + mb('admarchall', 'Удалить весь архив', 'bg-red-600 text-white !text-base')) +
     card('Пароль администратора', inp('ap-old', 'Текущий пароль', 'type="password"') + inp('ap-new', 'Новый пароль', 'type="password"') + mb('admpass', 'Изменить', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !text-base')) +
     mb('admclear', 'Очистить чат', 'bg-red-600 text-white !text-base');
+}
+let admEditRole = 'uzk';
+function admEditModal(id) {
+  const u = st.users.find(x => x.id === id);
+  if (!u) return;
+  admEditRole = (u.role && ROLES[u.role]) ? u.role : 'uzk';
+  const rBtns = Object.keys(ROLES).map(r => `<button data-act="admrole" data-r="${r}" class="py-2.5 rounded-xl font-bold ${r === admEditRole ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200'}">${ROLES[r]}</button>`).join('');
+  modal(`<h3 class="font-bold text-center text-lg">${esc(u.avatar)} Редактировать</h3>` +
+    inp('ae-name', 'Имя / ник', `value="${esc(u.name)}" maxlength="30"`) +
+    `<div id="ae-roles" class="grid grid-cols-3 gap-1 text-center">${rBtns}</div>` +
+    mb('admeditsave', 'Сохранить', 'bg-blue-600 text-white', `data-id="${u.id}"`) +
+    mb('close', 'Отмена', 'text-gray-500'));
 }
 function pinModal() {
   modal('<h3 class="font-bold text-center text-lg">Пароль учётки</h3>' + (ses.pin ? inp('p-old', 'Текущий пароль', 'type="password"') : '') + inp('p-new', ses.pin ? 'Новый пароль (пусто — убрать)' : 'Новый пароль', 'type="password"') + mb('pinsave', 'Сохранить', 'bg-blue-600 text-white') + mb('close', 'Отмена', 'text-gray-500'));

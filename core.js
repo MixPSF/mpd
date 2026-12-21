@@ -84,20 +84,25 @@ const inp = (id, ph, ex) => `<input id="${id}" placeholder="${ph}" ${ex || ''} c
 // ===== Вход =====
 const ADMIN_UID = '00000000-0000-0000-0000-000000000001';
 let lockModal = false;
-async function loadUsers() { const { data } = await db.from('users').select('id,name,avatar,has_pin').order('name'); st.users = data || []; }
+async function loadUsers() { const { data, error } = await db.from('users').select('id,name,avatar,has_pin,role').order('name'); if (error) { const f = await db.from('users').select('id,name,avatar,has_pin').order('name'); st.users = f.data || []; } else st.users = data || []; }
 const admLink = () => mb('admform', '🛠 Вход для администратора', 'text-gray-500 !text-base');
 function startUI(step) {
   st.step = step; $('app').classList.add('hidden'); $('nav').classList.add('hidden'); $('online').classList.add('hidden'); $('start').classList.remove('hidden'); $('hdr').textContent = 'Цех МПД / УЗК';
   let h = '';
   if (step === 'ws') h = (st.wsExists ? card('Пароль цеха', inp('w-pass', 'Пароль цеха', 'type="password"') + mb('ws', 'Продолжить', 'bg-blue-600 text-white'))
     : card('Пароль цеха ещё не задан', '<p class="text-sm text-gray-600">Его задаёт администратор: войдите как администратор ниже.</p>')) + admLink();
-  if (step === 'users') h = card('Кто вы?', st.users.map(u => `<button data-act="pick" data-id="${u.id}" class="w-full py-3 px-3 text-left bg-gray-100 dark:bg-slate-800 rounded-xl font-semibold">${esc(u.avatar)} ${esc(u.name)} ${u.has_pin ? '🔒' : ''}</button>`).join('') + mb('newuser', '➕ Новый пользователь', 'bg-blue-600 text-white')) + admLink();
+  if (step === 'users') h = card('Кто вы?', st.users.map(u => `<button data-act="pick" data-id="${u.id}" class="w-full py-3 px-3 text-left bg-gray-100 dark:bg-slate-800 rounded-xl font-semibold flex items-center justify-between gap-2"><span class="truncate">${esc(u.avatar)} ${esc(u.name)} ${u.has_pin ? '🔒' : ''}</span>${u.role && ROLES[u.role] ? `<span class="text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold shrink-0">${ROLES[u.role]}</span>` : ''}</button>`).join('') + mb('newuser', '➕ Новый пользователь', 'bg-blue-600 text-white')) + admLink();
   if (step === 'new') h = card('Новый пользователь', inp('n-name', 'Имя / ник', `value="${esc(st.nm)}" maxlength="30"`) +
     '<div class="grid grid-cols-8 gap-1">' + AVS.map(a => `<button data-act="av" data-a="${a}" class="text-2xl py-1 rounded-lg ${a === st.av ? 'bg-blue-200 dark:bg-blue-900' : ''}">${a}</button>`).join('') + '</div>' +
     mb('create', 'Создать', 'bg-blue-600 text-white') + mb('users', 'Назад', 'text-gray-500')) + admLink();
-  if (step === 'role') h = card(esc(st.pick.avatar) + ' ' + esc(st.pick.name), (st.pick.has_pin ? inp('l-pin', 'Пароль учётки', 'type="password"') : '') +
-    '<div class="grid grid-cols-3 gap-1 text-center font-semibold">' + Object.keys(ROLES).map(r => `<button data-act="role" data-r="${r}" class="py-3 rounded-xl ${r === st.role ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200'}">${ROLES[r]}</button>`).join('') + '</div>' +
-    mb('login', 'Войти', 'bg-emerald-700 text-white') + mb('users', 'Назад', 'text-gray-500'));
+  if (step === 'role') {
+    const fixed = st.pick.role && ROLES[st.pick.role] ? st.pick.role : null;
+    const roleBlock = fixed
+      ? `<div class="py-2.5 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-center text-sm font-bold text-slate-700 dark:text-slate-200">Роль: ${ROLES[fixed]} <span class="text-xs font-normal opacity-75">(закреплена)</span></div>`
+      : '<p class="text-xs text-gray-500 dark:text-slate-400">Выберите роль — она закрепится за учёткой (позже изменить может администратор).</p><div class="grid grid-cols-3 gap-1 text-center font-semibold">' + Object.keys(ROLES).map(r => `<button data-act="role" data-r="${r}" class="py-3 rounded-xl ${r === st.role ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200'}">${ROLES[r]}</button>`).join('') + '</div>';
+    h = card(esc(st.pick.avatar) + ' ' + esc(st.pick.name), (st.pick.has_pin ? inp('l-pin', 'Пароль учётки', 'type="password"') : '') +
+      roleBlock + mb('login', 'Войти', 'bg-emerald-700 text-white') + mb('users', 'Назад', 'text-gray-500'));
+  }
   if (step === 'adm') h = card('Администратор', inp('ad-login', 'Логин', 'value="admin" autocapitalize="none" autocomplete="off"') + inp('ad-pass', 'Пароль', 'type="password"') + mb('admlogin', 'Войти', 'bg-emerald-700 text-white') + mb('admback', 'Назад', 'text-gray-500'));
   $('start').innerHTML = h; applyLook();
 }
@@ -109,7 +114,12 @@ async function doLogin() {
   if (data === 'bad_pin') return toast('Неверный пароль учётки');
   if (data === 'busy') return toast('Эта учётная запись сейчас открыта на другом устройстве.');
   if (data === 'gone') { toast('Учётная запись удалена'); return toUsers(); }
-  ses = { ws: true, uid: st.pick.id, name: st.pick.name, avatar: st.pick.avatar, role: st.role, pin: st.pick.has_pin }; saveS(); enter();
+  let userRole = st.pick.role && ROLES[st.pick.role] ? st.pick.role : st.role;
+  if (!st.pick.role) {
+    const { data: locked } = await db.rpc('set_user_role_once', { p_id: st.pick.id, p_sid: SID, p_role: userRole });
+    if (locked && ROLES[locked]) userRole = locked;
+  }
+  ses = { ws: true, uid: st.pick.id, name: st.pick.name, avatar: st.pick.avatar, role: userRole, pin: st.pick.has_pin }; saveS(); enter();
 }
 async function doAdminLogin() {
   const pass = $('ad-pass').value;
@@ -147,6 +157,13 @@ async function enter() {
     const { data: rs } = await db.rpc('resume_session', { p_id: ses.uid, p_sid: SID });
     if (rs === 'busy') { toast('Эта учётная запись открыта на другом устройстве'); return logout(true); }
     if (rs === 'gone') { toast('Учётная запись удалена'); return logout(true); }
+    const { data: meRow } = await db.from('users').select('name,avatar,role').eq('id', ses.uid).maybeSingle();
+    if (meRow) {
+      ses.name = meRow.name || ses.name;
+      ses.avatar = meRow.avatar || ses.avatar;
+      if (meRow.role && ROLES[meRow.role]) ses.role = meRow.role;
+      saveS();
+    }
   }
   $('start').classList.add('hidden'); $('app').classList.remove('hidden'); $('nav').classList.remove('hidden'); $('online').classList.remove('hidden');
   $('hdr').textContent = `${ses.avatar} ${ses.name} · ${RN[ses.role]}`;
