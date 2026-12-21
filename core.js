@@ -1,0 +1,217 @@
+// ===== Константы и состояние =====
+const V = '\u0412', H = '\u041d', P = '\u041f', L = [V, H, P];
+const CY = ['-', 'N', H, V, 'ЗАК'];
+const RA = '\u0420/\u0410', OBR = '\u041e\u0411\u0420';
+const MC = { [RA]: 'bg-red-600 text-white', [OBR]: 'bg-purple-700 text-white', '-': 'bg-gray-200 text-gray-600', N: 'bg-emerald-700 text-white', [H]: 'bg-red-600 text-white', [V]: 'bg-orange-700 text-white', 'ЗАК': 'bg-purple-700 text-white' };
+const CATS = [V, H, P, V + H, V + P, H + P, V + H + P];
+const SID = localStorage.getItem('sid') || (() => { const s = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('sid', s); return s; })();
+const VAPID = ((window.APP_CONFIG || {}).vapid) || 'BB8zNrjhEbzt-bbWY3pmtpGfbB9KvayydNzG4NmuADjhkXG82PC2XKp6_6ttJ5sImCpFx2Qf7Sz8zL8Wi0029ZU';
+const normName = s => String(s).trim().replace(/\s+/g, ' ').toLowerCase().replace(/ё/g, 'е').replace(/[aeopcxyk]/g, c => ({ a: 'а', e: 'е', o: 'о', p: 'р', c: 'с', x: 'х', y: 'у', k: 'к' }[c]));
+const FEATURES = { cal: false };
+const ROLES = { uzk: 'УЗК', mpd: 'МПД', otk: 'ОТК' }, RN = Object.assign({ admin: 'Админ' }, ROLES);
+const AVS = ['😀', '😎', '🤠', '👷', '🦊', '🐻', '🐯', '🦁', '🐸', '🐼', '🦉', '🚀', '⚙️', '🔧', '⭐', '🔥'];
+const BR = ['Б', 'А', 'В', 'Г'], ANCH = '2026-11-17';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
+const setStatus = (t, c) => { const b = $('sync-status'); b.textContent = t; b.className = 'text-xs px-2 py-1 rounded ' + c; };
+const hhmm = iso => iso ? new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
+
+let tt; 
+const toast = m => {
+  const t = $('toast');
+  t.textContent = m;
+  t.classList.remove('hidden');
+  clearTimeout(tt);
+  tt = setTimeout(() => t.classList.add('hidden'), 3000);
+};
+
+const showErr = m => { const b = $('err-box'); b.style.display = m ? 'block' : 'none'; b.textContent = m || ''; };
+
+// ===== Время смен =====
+const kNow = () => Date.parse(new Date().toLocaleString('sv-SE', { timeZone: 'Europe/Kyiv' }).replace(' ', 'T') + 'Z');
+const dms = d => Date.parse(d + 'T00:00:00Z');
+const addDays = (d, n) => new Date(dms(d) + n * 864e5).toISOString().slice(0, 10);
+const endOf = (d, t) => dms(d) + (t === 'D' ? 19 : 31) * 36e5;
+const live = (d, t) => kNow() < endOf(d, t) + 36e5;
+const curKey = () => { const n = kNow(), h = new Date(n).getUTCHours(); return { date: new Date(n - 7 * 36e5).toISOString().slice(0, 10), type: h >= 7 && h < 19 ? 'D' : 'N' }; };
+const letter = (d, t) => BR[((((dms(d) - dms(ANCH)) / 864e5 - (t === 'N' ? 1 : 0)) % 4) + 4) % 4];
+const fd = d => d.split('-').reverse().join('.');
+const fdn = d => { const e = addDays(d, 1); return d.slice(8) + '–' + e.slice(8) + '.' + e.slice(5, 7) + '.' + e.slice(0, 4); };
+const sDate = s => s.shift_type === 'D' ? fd(s.shift_date) : fdn(s.shift_date);
+const sTitle = s => (s.shift_type === 'D' ? '☀️ День' : '🌙 Ночь') + ' · ' + sDate(s) + ' · смена ' + letter(s.shift_date, s.shift_type);
+
+// ===== Состояние =====
+let db, ch, pipes = [], sorts = [], msgs = [], cur = null, view = null, grace = null, tab = 'list', unread = 0, tick = null;
+let listFilter = 'all'; 
+let navCompact = localStorage.getItem('navCompact') === '1';
+let statLimit = null;
+const getStatPipes = () => {
+  const n = parseInt(statLimit);
+  return (n > 0 && n < pipes.length) ? pipes.slice(0, n) : pipes;
+};
+let fixTried = '', rfT = null;
+const sel = { on: false, ids: new Set(), last: null, range: false };
+const flashes = {};
+const flashStyle = p => { const f = flashes[p.id]; if (!f) return ''; const el = (Date.now() - f.t) / 1000; if (el >= 5) { delete flashes[p.id]; return ''; } return `style="animation:${f.k} 5s ease-out ${-el}s"`; };
+const q = {}, lastEdit = {}; let touching = false, needR = false, tick2 = null, alertSt = null, alertTimer = null;
+let ses = JSON.parse(localStorage.getItem('ses4') || '{}');
+let cols = Object.assign({ uzk: 1, minus: 1, mpd: 1, curve: 0 }, JSON.parse(localStorage.getItem('cols') || '{}'));
+let st = { step: 'ws', users: [], pick: null, av: AVS[0], nm: '', role: 'uzk' };
+let arch = { from: addDays(curKey().date, -180), to: curKey().date, pl: '', letter: '', type: '', sort: 'date', rows: null, det: null, q: '' };
+let theme = localStorage.getItem('theme') || 'auto';
+const THN = { auto: '🌓', day: '☀️', night: '🌙' };
+function applyTheme() {
+  const night = theme === 'night' || (theme === 'auto' && curKey().type === 'N');
+  document.body.classList.toggle('dark', night); $('theme').textContent = THN[theme];
+  document.querySelector('meta[name=theme-color]').content = night ? '#090d16' : '#1e293b'; applyLook();
+}
+const setTheme = t => { theme = t; localStorage.setItem('theme', t); applyTheme(); if (ses.uid && cur) render(true); };
+const saveS = () => localStorage.setItem('ses4', JSON.stringify(ses));
+const role = () => ses.role;
+const uzkish = () => role() === 'uzk' || role() === 'admin';
+const uzkMode = () => role() === 'uzk' ? (localStorage.getItem('uzkMode') === 'view' ? 'view' : 'input') : 'full';
+const viewOnly = () => uzkMode() === 'view';
+const can = c => viewOnly() ? false : role() === 'admin' ? true : role() === 'uzk' ? (c === 'uzk' || c === 'minus' || c === 'curve') : role() === 'mpd' && (c === 'mpd1' || c === 'mpd2');
+
+const modal = h => { $('modal').innerHTML = '<div class="bg-white rounded-2xl p-4 space-y-2 max-h-[90vh] overflow-y-auto w-full max-w-sm">' + h + '</div>'; $('modal').classList.remove('hidden'); };
+const closeM = () => $('modal').classList.add('hidden');
+const mb = (act, txt, cls, extra) => `<button data-act="${act}" ${extra || ''} class="w-full py-3 font-bold text-lg rounded-xl ${cls}">${txt}</button>`;
+const card = (t, h) => `<div class="bg-white rounded-2xl p-4 shadow-sm space-y-2 border border-slate-200/80 dark:border-slate-800"><h2 class="font-bold text-slate-700 dark:text-slate-200">${t}</h2>${h}</div>`;
+const inp = (id, ph, ex) => `<input id="${id}" placeholder="${ph}" ${ex || ''} class="w-full border-2 p-3 rounded-xl font-num">`;
+
+// ===== Вход =====
+const ADMIN_UID = '00000000-0000-0000-0000-000000000001';
+let lockModal = false;
+async function loadUsers() { const { data } = await db.from('users').select('id,name,avatar,has_pin').order('name'); st.users = data || []; }
+const admLink = () => mb('admform', '🛠 Вход для администратора', 'text-gray-500 !text-base');
+function startUI(step) {
+  st.step = step; $('app').classList.add('hidden'); $('nav').classList.add('hidden'); $('online').classList.add('hidden'); $('start').classList.remove('hidden'); $('hdr').textContent = 'Цех МПД / УЗК';
+  let h = '';
+  if (step === 'ws') h = (st.wsExists ? card('Пароль цеха', inp('w-pass', 'Пароль цеха', 'type="password"') + mb('ws', 'Продолжить', 'bg-blue-600 text-white'))
+    : card('Пароль цеха ещё не задан', '<p class="text-sm text-gray-600">Его задаёт администратор: войдите как администратор ниже.</p>')) + admLink();
+  if (step === 'users') h = card('Кто вы?', st.users.map(u => `<button data-act="pick" data-id="${u.id}" class="w-full py-3 px-3 text-left bg-gray-100 dark:bg-slate-800 rounded-xl font-semibold">${esc(u.avatar)} ${esc(u.name)} ${u.has_pin ? '🔒' : ''}</button>`).join('') + mb('newuser', '➕ Новый пользователь', 'bg-blue-600 text-white')) + admLink();
+  if (step === 'new') h = card('Новый пользователь', inp('n-name', 'Имя / ник', `value="${esc(st.nm)}" maxlength="30"`) +
+    '<div class="grid grid-cols-8 gap-1">' + AVS.map(a => `<button data-act="av" data-a="${a}" class="text-2xl py-1 rounded-lg ${a === st.av ? 'bg-blue-200 dark:bg-blue-900' : ''}">${a}</button>`).join('') + '</div>' +
+    mb('create', 'Создать', 'bg-blue-600 text-white') + mb('users', 'Назад', 'text-gray-500')) + admLink();
+  if (step === 'role') h = card(esc(st.pick.avatar) + ' ' + esc(st.pick.name), (st.pick.has_pin ? inp('l-pin', 'Пароль учётки', 'type="password"') : '') +
+    '<div class="grid grid-cols-3 gap-1 text-center font-semibold">' + Object.keys(ROLES).map(r => `<button data-act="role" data-r="${r}" class="py-3 rounded-xl ${r === st.role ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200'}">${ROLES[r]}</button>`).join('') + '</div>' +
+    mb('login', 'Войти', 'bg-emerald-700 text-white') + mb('users', 'Назад', 'text-gray-500'));
+  if (step === 'adm') h = card('Администратор', inp('ad-login', 'Логин', 'value="admin" autocapitalize="none" autocomplete="off"') + inp('ad-pass', 'Пароль', 'type="password"') + mb('admlogin', 'Войти', 'bg-emerald-700 text-white') + mb('admback', 'Назад', 'text-gray-500'));
+  $('start').innerHTML = h; applyLook();
+}
+async function startWs() { const { data } = await db.rpc('ws_exists'); st.wsExists = !!data; startUI('ws'); }
+async function toUsers() { await loadUsers(); startUI(st.users.length ? 'users' : 'new'); }
+async function doLogin() {
+  const { data, error } = await db.rpc('claim_session', { p_id: st.pick.id, p_sid: SID, p_pin: st.pick.has_pin ? $('l-pin').value : '' });
+  if (error) return toast(error.message);
+  if (data === 'bad_pin') return toast('Неверный пароль учётки');
+  if (data === 'busy') return toast('Эта учётная запись сейчас открыта на другом устройстве.');
+  if (data === 'gone') { toast('Учётная запись удалена'); return toUsers(); }
+  ses = { ws: true, uid: st.pick.id, name: st.pick.name, avatar: st.pick.avatar, role: st.role, pin: st.pick.has_pin }; saveS(); enter();
+}
+async function doAdminLogin() {
+  const pass = $('ad-pass').value;
+  const { data, error } = await db.rpc('admin_login', { p_login: $('ad-login').value, p_pass: pass });
+  if (error) return toast(error.message);
+  if (!data || !data.length) return toast('Неверный логин или пароль');
+  ses = { ws: true, uid: ADMIN_UID, name: 'Администратор', avatar: '🛠', role: 'admin', adm: data[0].tok }; saveS(); st.admOld = pass;
+  await enter(); if (data[0].must) admForce();
+}
+function admForce() {
+  lockModal = true;
+  modal('<h3 class="font-bold text-center text-lg">Смените пароль администратора</h3><p class="text-sm text-gray-600">Пароль по умолчанию небезопасен. Минимум 4 символа, не «admin».</p>' + inp('af-new', 'Новый пароль', 'type="password"') + inp('af-new2', 'Повторите пароль', 'type="password"') + mb('admfirst', 'Сохранить', 'bg-blue-600 text-white'));
+}
+function wsModal() { modal('<h3 class="font-bold text-center text-lg">Пароль цеха</h3><p class="text-sm text-gray-600">Его будут вводить сотрудники при первом входе на телефоне. Минимум 4 символа.</p>' + inp('a-ws', 'Новый пароль цеха', 'type="password"') + mb('admws', 'Сохранить', 'bg-blue-600 text-white') + mb('close', 'Отмена', 'text-gray-500')); }
+async function admRpc(fn, args) {
+  const { data, error } = await db.rpc(fn, Object.assign({ p_token: ses.adm }, args));
+  if (error) { toast(error.message); return false; }
+  if (!data) { toast('Не удалось. Сессия администратора могла устареть — войдите заново'); return false; }
+  return true;
+}
+let hb = null;
+async function heartbeat() {
+  if (!ses.uid || ses.uid === ADMIN_UID || !db) return;
+  const { data, error } = await db.rpc('touch_session', { p_id: ses.uid, p_sid: SID });
+  if (!error && data === false) { toast('Вход выполнен на другом устройстве — вы вышли из учётной записи'); logout(true); }
+}
+function logout(kicked) {
+  if (!kicked && ses.uid && ses.uid !== ADMIN_UID && db) db.rpc('release_session', { p_id: ses.uid, p_sid: SID });
+  pushUnsave(); ses = { ws: true }; saveS(); stopRT(); closeM(); toUsers();
+}
+
+// ===== Вход в приложение =====
+async function enter() {
+  if (ses.uid && ses.uid !== ADMIN_UID) {
+    const { data: rs } = await db.rpc('resume_session', { p_id: ses.uid, p_sid: SID });
+    if (rs === 'busy') { toast('Эта учётная запись открыта на другом устройстве'); return logout(true); }
+    if (rs === 'gone') { toast('Учётная запись удалена'); return logout(true); }
+  }
+  $('start').classList.add('hidden'); $('app').classList.remove('hidden'); $('nav').classList.remove('hidden'); $('online').classList.remove('hidden');
+  $('hdr').textContent = `${ses.avatar} ${ses.name} · ${RN[ses.role]}`;
+  tab = 'list'; unread = 0; startRT(); clearInterval(hb); hb = setInterval(heartbeat, 30000); if (localStorage.getItem('pushOn') === '1') pushSync();
+  try { const sn = JSON.parse(localStorage.getItem('snap') || 'null'), ms = JSON.parse(localStorage.getItem('msnap') || '[]');
+    if (sn && sn.view && live(sn.view.shift_date, sn.view.shift_type)) { cur = sn.cur; view = sn.view; grace = sn.grace; pipes = sn.pipes; sorts = sn.sorts; msgs = ms; setTab(tab); } } catch (e) {}
+  await loadShift(); loadMsgs(); setTab(tab); flushPendingQ();
+  const qp = new URLSearchParams(location.search);
+  const tp = qp.get('tab'); if (tp && tabsDef().some(t => t[0] === tp)) setTab(tp);
+  clearInterval(tick); tick = setInterval(rollover, 30000);
+  clearInterval(tick2); tick2 = setInterval(() => { if (ses.uid && view && !touching && !Object.keys(q).length && ['list', 'stat', 'sort'].includes(tab)) fetchAll(); }, 60000);
+}
+async function loadShift() {
+  const { data, error } = await db.rpc('current_shift');
+  if (error) { setStatus('Ошибка', 'bg-red-600'); return showErr(error.message); }
+  cur = Array.isArray(data) ? data[0] : data;
+  const { data: rs } = await db.from('shifts').select('*').order('shift_date', { ascending: false }).order('shift_type', { ascending: false }).limit(3);
+  grace = (rs || []).find(s => s.id !== cur.id && live(s.shift_date, s.shift_type)) || null;
+  if (!view || (view.id !== cur.id && !(grace && view.id === grace.id))) view = cur;
+  await fetchAll();
+}
+function rollover() {
+  applyTheme(); if (!cur) return; const k = curKey();
+  if (cur.shift_date !== k.date || cur.shift_type !== k.type) { view = null; loadShift().then(() => { render(); toast('Новая смена: ' + sTitle(cur)); }); }
+  else if (view && view.id !== cur.id && !live(view.shift_date, view.shift_type)) { view = cur; fetchAll(); }
+}
+
+// ===== Вкладки =====
+function tabsDef() {
+  const r = role(), t = [['list', '📋', 'Список']];
+  if (uzkish() && !viewOnly()) t.push(['sort', '➕', 'Сортамент']);
+  t.push(['stat', '📊', 'Отчёт']);
+  if (uzkish()) t.push(['arch', '🗄', 'Архив']);
+  if (FEATURES.cal) t.push(['cal', '🏖', 'Отпуска']);
+  if (r === 'uzk' || r === 'admin') t.push(['ban', '📣', 'Баннеры']);
+  t.push(['chat', '💬', 'Чат'], ['set', '⚙️', 'Опции']);
+  if (r === 'admin') t.push(['admin', '🛡', 'Админ']);
+  return t;
+}
+function navUpd() {
+  $('nav').innerHTML = tabsDef().map(([k, i, n]) => `
+    <button data-tab="${k}" class="py-1.5 ${navCompact ? 'px-2 min-w-[38px]' : 'px-2.5 min-w-[52px]'} shrink-0 flex-1 relative rounded-xl transition-all duration-150 ${k === tab ? 'bg-blue-600 font-bold text-white shadow-lg shadow-blue-600/40' : 'text-slate-400 hover:text-white active:scale-95'}">
+      <div class="${navCompact ? 'text-xl' : 'text-base'} leading-none ${navCompact ? '' : 'mb-0.5'}">${i}</div>
+      ${navCompact ? '' : `<div class="text-[11px] font-semibold leading-none whitespace-nowrap truncate">${n}</div>`}
+      ${k === 'chat' && unread ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white font-extrabold rounded-full px-1.5 py-0.5 text-[11px] shadow-md border border-slate-900">${unread}</span>` : ''}
+    </button>
+  `).join('');
+}
+function setTab(t) {
+  document.body.classList.remove('kb');
+  if (document.activeElement) document.activeElement.blur();
+
+  tab = t; if (t === 'chat') unread = 0;
+  ['list', 'sort', 'stat', 'arch', 'cal', 'ban', 'chat', 'set', 'admin'].forEach(x => $('v-' + x).classList.toggle('hidden', x !== t));
+  sel.on = false; sel.ids.clear(); selBar(); $('jump').classList.add('hidden');
+  navUpd(); layoutVars(); applyLook(); render(true);
+}
+function render(force) {
+  if (!view) return;
+  if (touching && !force) { needR = true; return; }
+  if (['arch', 'chat', 'cal'].includes(tab) && !force) return;
+  ({ list: rList, sort: rSort, stat: rStat, arch: rArch, chat: rChat, set: rSet, admin: rAdmin, cal: rCal, ban: rBan })[tab]();
+}
+function shiftBar() {
+  const b = (s, l) => `<button data-act="vs" data-id="${s.id}" class="flex-1 py-2 rounded-xl text-sm ${view.id === s.id ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200 dark:bg-slate-700'}">${l}</button>`;
+  return `<div class="text-xs font-semibold text-slate-600 dark:text-slate-300 px-1 mb-1">${sTitle(view)}</div>` + (grace ? `<div class="flex gap-1 mb-1">${b(cur, 'Текущая')}${b(grace, 'Прошлая (доработка)')}</div>` : '');
+}
+
