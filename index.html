@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Контроль МПД / УЗК</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://gstatic.com" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800;900&family=JetBrains+Mono:wght@700;800&display=swap" rel="stylesheet">
 <script>
   window.addEventListener('error', function (e) {
@@ -22,6 +22,7 @@
 <script src="config.js"></script>
 <script src="supabase.js"></script>
 <script src="tailwindcss.js"></script>
+<script>if (window.tailwind) window.tailwind.config = { darkMode: 'class' };   // dark: классы следуют теме приложения, а не настройке телефона</script>
 <style>
   body { 
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -117,6 +118,13 @@
     #brak .text-5xl { font-size: 24px !important; }
     #brak .text-xl { font-size: 15px !important; }
   }
+
+  /* читаемость: подсказки и мелкий серый текст в светлой теме (контраст >= 7:1 на белом) */
+  body:not(.dark) .text-gray-400, body:not(.dark) .text-gray-500 { color: #4b5563; }
+  body:not(.dark) .text-slate-400 { color: #475569; }
+  body.dark .bn-badge { border-color: #f59e0b !important; }
+  body.dark input.rn-err { border-color: #ef4444 !important; }
+  body.dark input.rn-warn { border-color: #f59e0b !important; }
 </style>
 </head>
 <body class="bg-gray-100 font-sans min-h-screen">
@@ -125,7 +133,7 @@
   <div class="flex items-center gap-2 shrink-0">
     <button id="theme" data-act="theme" class="text-base px-2 py-1 bg-slate-600 rounded">🌓</button>
     <button id="online" data-act="online" class="hidden text-xs px-2 py-1 bg-slate-600 rounded">👥 0</button>
-    <span id="sync-status" class="text-xs px-2 py-1 bg-yellow-600 rounded">Подключение...</span>
+    <span id="sync-status" class="text-xs px-2 py-1 bg-amber-700 rounded">Подключение...</span>
   </div>
 </header>
 <div id="err-box" style="display:none" class="m-3 p-3 bg-red-100 text-red-800 text-sm rounded break-all"></div>
@@ -150,7 +158,7 @@
 const V = '\u0412', H = '\u041d', P = '\u041f', L = [V, H, P];
 const CY = ['-', 'N', H, V, 'ЗАК'];
 const RA = '\u0420/\u0410', OBR = '\u041e\u0411\u0420';
-const MC = { [RA]: 'bg-red-600 text-white', [OBR]: 'bg-purple-700 text-white', '-': 'bg-gray-200 text-gray-600', N: 'bg-emerald-600 text-white', [H]: 'bg-red-600 text-white', [V]: 'bg-orange-600 text-white', 'ЗАК': 'bg-purple-700 text-white' };
+const MC = { [RA]: 'bg-red-600 text-white', [OBR]: 'bg-purple-700 text-white', '-': 'bg-gray-200 text-gray-600', N: 'bg-emerald-700 text-white', [H]: 'bg-red-600 text-white', [V]: 'bg-orange-700 text-white', 'ЗАК': 'bg-purple-700 text-white' };
 const CATS = [V, H, P, V + H, V + P, H + P, V + H + P];
 const SID = localStorage.getItem('sid') || (() => { const s = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2) + Date.now()); localStorage.setItem('sid', s); return s; })();
 const VAPID = ((window.APP_CONFIG || {}).vapid) || 'BB8zNrjhEbzt-bbWY3pmtpGfbB9KvayydNzG4NmuADjhkXG82PC2XKp6_6ttJ5sImCpFx2Qf7Sz8zL8Wi0029ZU';
@@ -244,7 +252,7 @@ async function syncArchiveCache() {
       .limit(1500);
 
     if (data && data.length) {
-      const bads = data.filter(isBadPipe).map(p => ({
+      const bads = data.filter(p => isBadPipe(p) && !isTempPipe(p)).map(p => ({
         id: p.id,
         pipe_number: p.pipe_number,
         diameter: String(p.sortaments?.diameter || '').trim(),
@@ -353,7 +361,7 @@ async function lookupAdjacentPipeGlobal(pipeNum, sortId) {
 
 // ===== Поиск первичного отсорта / соседней пробы =====
 async function lookupPrimaryPipeGlobal(pipeNum, sortId, isProbe = false) {
-  if (!pipeNum) return null;
+  if (!pipeNum || isTempPipe(pipeNum)) return null;
   const num = pipeNum.trim().toUpperCase();
 
   // 1. Для проб — поиск по соседним номерам (±1 и ±2) с учётом сортамента
@@ -504,8 +512,8 @@ function startUI(step) {
     mb('create', 'Создать', 'bg-blue-600 text-white') + mb('users', 'Назад', 'text-gray-500')) + admLink();
   if (step === 'role') h = card(esc(st.pick.avatar) + ' ' + esc(st.pick.name), (st.pick.has_pin ? inp('l-pin', 'Пароль учётки', 'type="password"') : '') +
     '<div class="grid grid-cols-3 gap-1 text-center font-semibold">' + Object.keys(ROLES).map(r => `<button data-act="role" data-r="${r}" class="py-3 rounded-xl ${r === st.role ? 'bg-blue-600 text-white' : 'bg-gray-200 dark:bg-slate-700 text-gray-700 dark:text-slate-200'}">${ROLES[r]}</button>`).join('') + '</div>' +
-    mb('login', 'Войти', 'bg-emerald-600 text-white') + mb('users', 'Назад', 'text-gray-500'));
-  if (step === 'adm') h = card('Администратор', inp('ad-login', 'Логин', 'value="admin" autocapitalize="none" autocomplete="off"') + inp('ad-pass', 'Пароль', 'type="password"') + mb('admlogin', 'Войти', 'bg-emerald-600 text-white') + mb('admback', 'Назад', 'text-gray-500'));
+    mb('login', 'Войти', 'bg-emerald-700 text-white') + mb('users', 'Назад', 'text-gray-500'));
+  if (step === 'adm') h = card('Администратор', inp('ad-login', 'Логин', 'value="admin" autocapitalize="none" autocomplete="off"') + inp('ad-pass', 'Пароль', 'type="password"') + mb('admlogin', 'Войти', 'bg-emerald-700 text-white') + mb('admback', 'Назад', 'text-gray-500'));
   $('start').innerHTML = h; applyLook();
 }
 async function startWs() { const { data } = await db.rpc('ws_exists'); st.wsExists = !!data; startUI('ws'); }
@@ -595,10 +603,10 @@ const updQueueBadge = () => {
   if (!b) return;
   if (count > 0) {
     b.textContent = `⏳ В очереди: ${count}`;
-    b.className = 'text-xs px-2 py-1 bg-amber-600 text-white rounded font-bold animate-pulse';
+    b.className = 'text-xs px-2 py-1 bg-amber-700 text-white rounded font-bold animate-pulse';
   } else if (navigator.onLine && db) {
     b.textContent = 'Онлайн';
-    b.className = 'text-xs px-2 py-1 bg-emerald-600 text-white rounded';
+    b.className = 'text-xs px-2 py-1 bg-emerald-700 text-white rounded';
   } else {
     b.textContent = 'Нет связи';
     b.className = 'text-xs px-2 py-1 bg-red-600 text-white rounded';
@@ -638,6 +646,264 @@ function isBadPipe(p) {
   return isUzkBad || isMpdBad;
 }
 
+// ===== Временные номера (пачки БН1-1, БН1-2…) и пакетная замена =====
+const BN_RE = /^БН(\d+)-(\d+)$/i;
+const parseTemp = s => {
+  const m = String(s || '').trim().match(BN_RE);
+  return m ? { batch: +m[1], num: +m[2], key: 'БН' + m[1] } : null;
+};
+const isTempPipe = p => !!parseTemp(typeof p === 'string' ? p : (p && p.pipe_number));
+const nextBnBatch = () => pipes.reduce((mx, p) => {
+  const t = parseTemp(p.pipe_number);
+  return t ? Math.max(mx, t.batch) : mx;
+}, 0) + 1;
+const tempBatches = () => {
+  const map = new Map();
+  pipes.forEach(p => {
+    const t = parseTemp(p.pipe_number);
+    if (!t) return;
+    if (!map.has(t.batch)) map.set(t.batch, []);
+    map.get(t.batch).push({ p, num: t.num });
+  });
+  return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([batch, items]) => ({
+    batch,
+    key: 'БН' + batch,
+    items: items.sort((a, b) => a.num - b.num).map(x => x.p)
+  }));
+};
+const fmtPipeNum = (p, mo) => {
+  const t = parseTemp(p.pipe_number);
+  if (!t) return esc(p.pipe_number);
+  return `<span class="bn-badge inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-dashed border-amber-500 bg-amber-100 text-amber-700 text-base font-black leading-none">б/н ${t.num}${mo ? '' : `<span class="text-[11px] font-bold opacity-80">БН${t.batch}</span>`}</span>`;
+};
+
+let bnMode = false;
+function updBnPrev() {
+  const el = $('f-bn-prev'), ci = $('f-bn-cnt');
+  if (!el || !ci) return;
+  const cnt = parseInt(ci.value, 10), batch = nextBnBatch();
+  el.textContent = cnt >= 1 && cnt <= 500
+    ? `Будет создана пачка БН${batch}: БН${batch}-1 … БН${batch}-${cnt} (${cnt} шт.)`
+    : 'Укажите количество от 1 до 500';
+}
+
+function parseRenameList(txt) {
+  return String(txt || '').split(/\r?\n/).flatMap(line => {
+    let t = line.trim();
+    if (!t) return [];
+    // Срезаем ведущую нумерацию вида "1. 11464", "1) 11464" или маркеры списка
+    t = t.replace(/^\d+\s*[.):\-–—]\s+(?=\S)/, '').replace(/^[*•]\s+/, '');
+    // Если скопировали таблицу с длиной ("11464\t12,01"), берём первый столбец
+    if (t.includes('\t')) t = t.split('\t')[0].trim();
+    if (!t) return [];
+    // Если строка целиком похожа на десятичную длину ("12,01" или "11.85"), не режем по запятой
+    if (/^\d{1,2}[.,]\d{1,2}$/.test(t)) return [t.toUpperCase()];
+    return t.split(/[\s,;]+/).map(x => x.trim().toUpperCase()).filter(Boolean);
+  });
+}
+
+let rnState = { mode: 'batch', batch: 1, startNum: 1, raw: '', vals: [] };
+function rnOpen(mode, batchNum) {
+  if (mode === 'sel') {
+    if (!sel.ids.size) return toast('Сначала выберите трубы');
+    rnState = { mode: 'sel', batch: 0, startNum: 1, raw: '', vals: [] };
+  } else {
+    const bs = tempBatches();
+    if (!bs.length) return toast('Нет труб без номеров');
+    const b = bs.find(x => x.batch === batchNum) || bs[0];
+    const first = parseTemp(b.items[0].pipe_number);
+    rnState = { mode: 'batch', batch: b.batch, startNum: first ? first.num : 1, raw: '', vals: [] };
+  }
+  rnModal();
+}
+
+function rnTargets() {
+  if (rnState.mode === 'sel') return pipes.filter(p => sel.ids.has(p.id));
+  const b = tempBatches().find(x => x.batch === rnState.batch);
+  if (!b) return [];
+  const from = parseInt(rnState.startNum, 10) || 1;
+  return b.items.filter(p => { const t = parseTemp(p.pipe_number); return t && t.num >= from; });
+}
+
+function rnAnalyze() {
+  const targets = rnTargets(), vals = rnState.vals, n = vals.length;
+  const sliceTargets = targets.slice(0, n);
+  const targetIdSet = new Set(sliceTargets.map(p => p.id));
+
+  const shiftNums = new Set(
+    pipes.filter(p => !targetIdSet.has(p.id) && !['rep', 'repm', 'probe'].includes(p.kind))
+      .map(p => String(p.pipe_number || '').trim().toUpperCase())
+  );
+
+  const lenCount = new Map();
+  vals.forEach(v => { if (v) lenCount.set(v.length, (lenCount.get(v.length) || 0) + 1); });
+  let modeLen = 0, modeFreq = 0;
+  lenCount.forEach((f, len) => { if (f > modeFreq) { modeFreq = f; modeLen = len; } });
+  const checkLen = n >= 3 && modeLen >= 2;
+
+  const seen = new Map();
+  vals.forEach(v => { if (v) seen.set(v, (seen.get(v) || 0) + 1); });
+
+  let hasError = n === 0 || n > targets.length || (rnState.mode === 'sel' && n !== targets.length);
+
+  const rows = vals.map((raw, i) => {
+    const v = String(raw || '').trim().toUpperCase();
+    const p = sliceTargets[i] || null;
+    const errs = [], warns = [];
+    if (!p) { errs.push('лишний номер (нет трубы)'); hasError = true; }
+    if (!v) { errs.push('пусто'); hasError = true; }
+    else {
+      if (seen.get(v) > 1) { errs.push('дубль в списке'); hasError = true; }
+      if (p && !['rep', 'repm', 'probe'].includes(p.kind) && shiftNums.has(v)) {
+        errs.push('уже есть в смене'); hasError = true;
+      }
+      if (/[.,]/.test(v)) warns.push('похоже на длину?');
+      else if (checkLen && v.length !== modeLen) warns.push(`длина ${v.length} ≠ ${modeLen}`);
+      if (isTempPipe(v)) warns.push('остаётся БН');
+    }
+    if (i > 0 && p && sliceTargets[i - 1] && rnState.mode === 'batch') {
+      const prevT = parseTemp(sliceTargets[i - 1].pipe_number);
+      const curT = parseTemp(p.pipe_number);
+      if (prevT && curT && curT.num !== prevT.num + 1) warns.push('пропуск номера БН');
+    }
+    return { i, p, v, errs, warns };
+  });
+
+  return { targets, rows, n, hasError, left: Math.max(0, targets.length - n) };
+}
+
+function rnUpdateFooter(a) {
+  const stEl = $('rn-status'), btn = document.querySelector('[data-act="rnapply"]');
+  if (stEl) {
+    if (!a.n) {
+      stEl.textContent = 'Вставьте номера выше, чтобы увидеть предпросмотр.';
+      stEl.className = 'text-xs text-gray-500 dark:text-slate-400';
+    } else if (a.n > a.targets.length) {
+      stEl.textContent = `⛔ В списке ${a.n} шт., а доступно только ${a.targets.length} шт. Уберите лишние строки.`;
+      stEl.className = 'text-xs font-bold text-red-600';
+    } else if (rnState.mode === 'sel' && a.n !== a.targets.length) {
+      stEl.textContent = `⛔ Выбрано ${a.targets.length} труб, вставлено ${a.n} номеров. Количество должно совпадать.`;
+      stEl.className = 'text-xs font-bold text-red-600';
+    } else if (a.hasError) {
+      stEl.textContent = `⛔ Есть ошибки (дубли или пустые поля) — исправьте подсвеченные строки.`;
+      stEl.className = 'text-xs font-bold text-red-600';
+    } else {
+      stEl.textContent = rnState.mode === 'batch'
+        ? `✅ К замене: ${a.n} шт. Останется от БН${rnState.batch}-${rnState.startNum}: ${a.left} шт.`
+        : `✅ К замене: ${a.n} шт.`;
+      stEl.className = 'text-xs font-bold text-emerald-700 dark:text-emerald-400';
+    }
+  }
+  if (btn) btn.disabled = a.hasError;
+}
+
+function rnRefreshWarnings() {
+  const a = rnAnalyze();
+  a.rows.forEach(r => {
+    const w = $('rn-w-' + r.i);
+    if (w) {
+      const ms = [...r.errs.map(x => `⛔ ${x}`), ...r.warns.map(x => `⚠️ ${x}`)];
+      w.textContent = ms.join(' · ');
+      w.className = 'text-[11px] font-semibold mt-0.5 ' + (r.errs.length ? 'text-red-600' : r.warns.length ? 'text-amber-700 dark:text-amber-400' : 'hidden');
+    }
+    const el = document.querySelector(`[data-rn-i="${r.i}"]`);
+    if (el) {
+      el.classList.toggle('border-red-500', r.errs.length > 0);
+      el.classList.toggle('rn-err', r.errs.length > 0);
+      el.classList.toggle('border-amber-500', !r.errs.length && r.warns.length > 0);
+      el.classList.toggle('rn-warn', !r.errs.length && r.warns.length > 0);
+    }
+  });
+  rnUpdateFooter(a);
+}
+
+function rnRenderPreview() {
+  const box = $('rn-preview');
+  if (!box) return;
+  const a = rnAnalyze();
+  box.innerHTML = a.rows.map(r => {
+    const ms = [...r.errs.map(x => `⛔ ${x}`), ...r.warns.map(x => `⚠️ ${x}`)];
+    const lbl = r.p ? `№${r.p.seq} · ${esc(r.p.pipe_number)}` : `Лишн. ${r.i + 1}`;
+    const bCls = r.errs.length ? 'border-red-500 rn-err' : r.warns.length ? 'border-amber-500 rn-warn' : '';
+    return `<div class="bg-gray-100 dark:bg-slate-800 rounded-xl px-2 py-1.5">
+      <div class="flex items-center gap-2">
+        <span class="w-24 text-[11px] font-bold font-num text-slate-600 dark:text-slate-300 truncate">${lbl}</span>
+        <span class="text-xs text-slate-400">→</span>
+        <input data-rn-i="${r.i}" value="${esc(r.v)}" class="flex-1 min-w-0 border-2 ${bCls} px-2 py-1 rounded-lg font-num font-bold text-base uppercase">
+      </div>
+      <div id="rn-w-${r.i}" class="text-[11px] font-semibold mt-0.5 ${r.errs.length ? 'text-red-600' : r.warns.length ? 'text-amber-700 dark:text-amber-400' : 'hidden'}">${esc(ms.join(' · '))}</div>
+    </div>`;
+  }).join('');
+  rnUpdateFooter(a);
+}
+
+function rnModal() {
+  const bs = tempBatches();
+  let top = '';
+  if (rnState.mode === 'batch') {
+    const b = bs.find(x => x.batch === rnState.batch);
+    if (!b) return toast('Пачка не найдена');
+    top = (bs.length > 1
+        ? `<select id="rn-batch" class="w-full border-2 p-2.5 rounded-xl font-num">${bs.map(x => `<option value="${x.batch}" ${x.batch === rnState.batch ? 'selected' : ''}>БН${x.batch} (осталось ${x.items.length} шт.)</option>`).join('')}</select>`
+        : '') +
+      `<div class="flex items-center gap-2 text-sm">
+        <span class="whitespace-nowrap">Начать с <b>БН${rnState.batch}-</b></span>
+        <input id="rn-start" type="number" min="1" inputmode="numeric" value="${rnState.startNum}" class="w-20 border-2 p-1.5 rounded-xl text-center font-bold font-num">
+        <span class="text-xs text-gray-500 dark:text-slate-400">всего БН${rnState.batch}: ${b.items.length}</span>
+      </div>
+      <p class="text-xs text-gray-500 dark:text-slate-400">Можно заменять по частям (например, 18 шт. с фото) — остальные останутся БН${rnState.batch}. Спорные цифры правьте прямо в строках ниже.</p>`;
+  } else {
+    const ts = rnTargets();
+    top = `<p class="text-xs text-gray-500 dark:text-slate-400">Выбрано труб: <b>${ts.length}</b> (№${ts[0].seq}–№${ts[ts.length - 1].seq}). Вставьте ровно ${ts.length} номеров.</p>`;
+  }
+
+  modal(`<h3 class="font-bold text-center text-lg">🔢 Заменить номера</h3>
+    ${top}
+    <textarea id="rn-nums" rows="4" placeholder="Вставьте столбик номеров из Gemini (по одному на строку)" class="w-full border-2 p-2.5 rounded-xl font-num uppercase">${esc(rnState.raw)}</textarea>
+    <div id="rn-preview" class="space-y-1.5 max-h-56 overflow-y-auto"></div>
+    <p id="rn-status" class="text-xs"></p>
+    <button data-act="rnapply" disabled class="w-full py-3 font-bold text-lg rounded-xl bg-emerald-700 text-white disabled:opacity-40">Применить</button>
+    ${mb('close', 'Отмена', 'text-gray-500')}`);
+  rnRenderPreview();
+  setTimeout(() => $('rn-nums')?.focus(), 50);
+}
+
+async function applyBatchRename() {
+  const a = rnAnalyze();
+  if (a.hasError) return toast('Исправьте ошибки в списке');
+  if (!navigator.onLine) return toast('Нужен интернет для массовой замены');
+  const btn = document.querySelector('[data-act="rnapply"]');
+  if (btn) { btn.disabled = true; btn.textContent = 'Сохранение…'; }
+  if (Object.keys(q).length) await Promise.all(Object.keys(q).map(id => flush(id)));
+
+  const ids = a.rows.map(r => r.p.id), nums = a.rows.map(r => r.v);
+  const { error } = await db.rpc('batch_rename_pipes', { p_ids: ids, p_numbers: nums });
+  if (error) {
+    if (/PGRST202|Could not find|does not exist/i.test(error.message)) {
+      // Запасной вариант, если SQL batch_rename_pipes ещё не запускали
+      let ok = 0;
+      for (let i = 0; i < ids.length; i++) {
+        const { error: e2 } = await db.from('pipes').update({ pipe_number: nums[i] }).eq('id', ids[i]);
+        if (e2) {
+          toast(`Остановлено на ${ok + 1}-й трубе: ${e2.message}`);
+          await fetchAll();
+          return;
+        }
+        ok++;
+      }
+    } else {
+      if (btn) { btn.disabled = false; btn.textContent = 'Применить'; }
+      return toast(error.message);
+    }
+  }
+  closeM();
+  if (sel.on) { sel.on = false; sel.ids.clear(); selBar(); }
+  await fetchAll();
+  const rem = rnState.mode === 'batch' ? tempBatches().find(x => x.batch === rnState.batch) : null;
+  toast(`Заменено номеров: ${ids.length}` + (rem ? ` · осталось БН${rem.batch}: ${rem.items.length}` : ''));
+}
+
+
 // ===== Данные и реальное время =====
 async function fetchAll() {
   const id = view.id;
@@ -654,7 +920,7 @@ async function fetchAll() {
   try { localStorage.setItem('snap', JSON.stringify({ cur, view, grace, pipes, sorts })); } catch (e) {}
 
   if (pipes && pipes.length) {
-    const currentBads = pipes.filter(isBadPipe).map(p => {
+    const currentBads = pipes.filter(p => isBadPipe(p) && !isTempPipe(p)).map(p => {
       const s = sortOf(p.sort_id) || {};
       return {
         id: p.id,
@@ -713,7 +979,7 @@ function startRT() {
     .on('broadcast', { event: 'banner' }, m => onBanner(m.payload))
     .on('presence', { event: 'sync' }, () => { const n = Object.keys(ch.presenceState()).length; $('online').textContent = '👥 ' + n; })
     .subscribe(async s => {
-      if (s === 'SUBSCRIBED') { setStatus('Онлайн', 'bg-emerald-600'); await ch.track({ uid: ses.uid, name: ses.name, avatar: ses.avatar, role: ses.role }); if (view) fetchAll(); }
+      if (s === 'SUBSCRIBED') { setStatus('Онлайн', 'bg-emerald-700'); await ch.track({ uid: ses.uid, name: ses.name, avatar: ses.avatar, role: ses.role }); if (view) fetchAll(); }
       else if (['CHANNEL_ERROR', 'TIMED_OUT', 'CLOSED'].includes(s)) setStatus('Нет связи', 'bg-red-600');
     });
 }
@@ -784,8 +1050,8 @@ function navUpd() {
   $('nav').innerHTML = tabsDef().map(([k, i, n]) => `
     <button data-tab="${k}" class="py-1.5 ${navCompact ? 'px-2 min-w-[38px]' : 'px-2.5 min-w-[52px]'} shrink-0 flex-1 relative rounded-xl transition-all duration-150 ${k === tab ? 'bg-blue-600 font-bold text-white shadow-lg shadow-blue-600/40' : 'text-slate-400 hover:text-white active:scale-95'}">
       <div class="${navCompact ? 'text-xl' : 'text-base'} leading-none ${navCompact ? '' : 'mb-0.5'}">${i}</div>
-      ${navCompact ? '' : `<div class="text-[10px] font-semibold leading-none whitespace-nowrap truncate">${n}</div>`}
-      ${k === 'chat' && unread ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white font-extrabold rounded-full px-1.5 py-0.5 text-[9px] shadow-md border border-slate-900">${unread}</span>` : ''}
+      ${navCompact ? '' : `<div class="text-[11px] font-semibold leading-none whitespace-nowrap truncate">${n}</div>`}
+      ${k === 'chat' && unread ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white font-extrabold rounded-full px-1.5 py-0.5 text-[11px] shadow-md border border-slate-900">${unread}</span>` : ''}
     </button>
   `).join('');
 }
@@ -816,11 +1082,11 @@ const mnLab = p => p.uzk_minus == null ? 'N' : (isOtk() ? 'S-' : p.uzk_minus);
 const mLab = v => isOtk() ? (v === 'ЗАК' ? OBR : (v === H || v === V) ? RA : v) : v;
 
 function cell(p, c, label, val, cls, fixed) {
-  return `<button data-id="${p.id}" data-c="${c}" class="${fixed ? 'w-16 flex-none' : 'flex-1 min-w-0'} h-10 rounded-xl flex flex-col items-center justify-center ${cls} ${can(c) ? 'active:scale-95' : (viewOnly() ? '' : 'opacity-60')}"><span class="text-[10px] opacity-90 font-semibold leading-none">${label}</span><span class="font-black text-base leading-tight tracking-wide font-num">${esc(val)}</span></button>`;
+  return `<button data-id="${p.id}" data-c="${c}" class="${fixed ? 'w-16 flex-none' : 'flex-1 min-w-0'} h-10 rounded-xl flex flex-col items-center justify-center ${cls} ${can(c) ? 'active:scale-95' : (viewOnly() ? '' : 'opacity-60')}"><span class="text-[11px] opacity-90 font-semibold leading-none">${label}</span><span class="font-black text-base leading-tight tracking-wide font-num">${esc(val)}</span></button>`;
 }
 
-const tags = (p, mo) => (p.kind === 'rep' ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 font-bold">' + (mo ? 'П' : 'повтор') + '</span>' : p.kind === 'repm' ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold">' + (mo ? 'П' : 'повтор МПД') + '</span>' : p.kind === 'probe' && !mo ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 font-bold">проба</span>' : '')
-  + (!mo && (p.plavka || p.party) ? `<span class="text-[10px] text-gray-500 dark:text-slate-400 truncate max-w-[40%] font-num">${p.plavka ? 'пл.' + esc(p.plavka) : ''} ${p.party ? 'п.' + esc(p.party) : ''}</span>` : '');
+const tags = (p, mo) => (p.kind === 'rep' ? '<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 font-bold">' + (mo ? 'П' : 'повтор') + '</span>' : p.kind === 'repm' ? '<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold">' + (mo ? 'П' : 'повтор МПД') + '</span>' : p.kind === 'probe' && !mo ? '<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 font-bold">проба</span>' : '')
+  + (!mo && (p.plavka || p.party) ? `<span class="text-[11px] text-gray-500 dark:text-slate-400 truncate max-w-[40%] font-num">${p.plavka ? 'пл.' + esc(p.plavka) : ''} ${p.party ? 'п.' + esc(p.party) : ''}</span>` : '');
 function jumpVis() {
   const j = $('jump'), near = window.innerHeight + window.scrollY >= document.body.scrollHeight - 160;
   j.classList.toggle('hidden', !(tab === 'list' && pipes.length >= 8 && !near)); j.style.bottom = `calc(var(--nh,70px) + ${sel.on ? 64 : 14}px)`;
@@ -829,7 +1095,8 @@ window.addEventListener('scroll', () => { if (tab === 'list') jumpVis(); }, { pa
 function selBar() {
   jumpVis();
   const b = $('selbar'); if (!sel.on) { b.classList.add('hidden'); return; } b.classList.remove('hidden');
-  b.innerHTML = `<span class="font-bold">Выбрано ${sel.ids.size}</span><button data-act="selrange" class="px-2 py-1 rounded-lg ${sel.range ? 'bg-blue-600' : 'bg-slate-600'}">Диапазон</button><button data-act="selbelow" class="px-2 py-1 rounded-lg bg-slate-600">Все ниже</button><span class="flex-1"></span><button data-act="seldel" class="px-3 py-2 rounded-xl bg-red-600 font-bold">🗑 Удалить</button><button data-act="selcancel" class="px-2 py-2">✕</button>`;
+  b.className = 'fixed inset-x-0 z-30 bg-slate-800 text-white p-2 flex flex-wrap items-center gap-1.5 text-xs';
+  b.innerHTML = `<span class="font-bold whitespace-nowrap">Выбрано ${sel.ids.size}</span><button data-act="selrange" class="px-2 py-1.5 rounded-lg ${sel.range ? 'bg-blue-600' : 'bg-slate-600'}">Диапазон</button><button data-act="selbelow" class="px-2 py-1.5 rounded-lg bg-slate-600">Ниже</button><span class="flex-1"></span><button data-act="selrename" class="px-2.5 py-1.5 rounded-xl bg-blue-600 font-bold whitespace-nowrap">🔢 Номера</button><button data-act="seldel" class="px-2.5 py-1.5 rounded-xl bg-red-600 font-bold">🗑</button><button data-act="selcancel" class="px-2 py-1.5">✕</button>`;
 }
 function selToggle(id) {
   const i = pipes.findIndex(x => x.id === id), j = sel.last ? pipes.findIndex(x => x.id === sel.last) : -1;
@@ -842,16 +1109,16 @@ function rowHTML(p) {
   const cn = cutsOf(p), bad = p.uzk_def !== 'N' || p.uzk_minus != null || cn > 0, mo = role() === 'mpd';
   let b = '';
   if (!mo && cols.uzk) b += cell(p, 'uzk', 'УЗК', uLab(p), p.uzk_def === 'N' ? MC.N : MC[RA]);
-  if (!mo && cols.minus) b += cell(p, 'minus', 'Минус', mnLab(p), p.uzk_minus == null ? MC.N : 'bg-amber-500 text-white');
+  if (!mo && cols.minus) b += cell(p, 'minus', 'Минус', mnLab(p), p.uzk_minus == null ? MC.N : 'bg-amber-400 text-slate-900');
   if (cols.mpd) b += ['1', '2'].map(n => { const v = mLab(p['mpd' + n + '_val']); return cell(p, 'mpd' + n, 'МПД ' + n, v, MC[v] || MC['-'], mo); }).join('');
   if (cols.curve) b += cell(p, 'curve', 'Кривая', p.curved ? 'К' : '—', p.curved ? 'bg-fuchsia-700 text-white' : 'bg-gray-200 text-gray-700');
   
   const chk = sel.on ? `<span class="text-xl leading-none mr-1">${sel.ids.has(p.id) ? '☑' : '☐'}</span>` : '';
-  const num = chk + `<span class="w-7 text-right text-xs font-bold text-slate-400 font-num">${p.seq}</span>
-    <span class="font-black text-xl leading-tight text-slate-900 dark:text-white font-num tracking-tight ${mo ? 'flex-none' : 'flex-1 break-all'}">${esc(p.pipe_number)}</span>
+  const num = chk + `<span class="w-7 text-right text-xs font-bold text-slate-600 dark:text-slate-400 font-num">${p.seq}</span>
+    <span class="font-black text-xl leading-tight text-slate-900 dark:text-white font-num tracking-tight ${mo ? 'flex-none' : 'flex-1 break-all'}">${fmtPipeNum(p, mo)}</span>
     ${tags(p, mo)}
     ${cn && !mo ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800 font-bold border border-fuchsia-200">ЗАК' + (cn > 1 ? '×2' : '') + '</span>' : ''}
-    ${mo && bad ? '<span class="text-[11px] font-extrabold text-red-600 px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-950 border border-red-300">БРАК</span>' : ''}
+    ${mo && bad ? '<span class="text-[11px] font-extrabold text-red-800 dark:text-red-300 px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-950 border border-red-300">БРАК</span>' : ''}
     ${mo ? '<span class="flex-1"></span>' : ''}`;
     
   const at = `data-row="${p.id}" class="pipe-card p-2 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 ${bad ? 'bad-row' : 'bg-white border-l-emerald-500'}${sel.ids.has(p.id) ? ' ring-2 ring-blue-500' : ''}" ${flashStyle(p)}`;
@@ -863,18 +1130,31 @@ function rowHTML(p) {
 function rList() {
   const uzkSw = role() === 'uzk' ? `<div class="flex gap-1 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl mb-2">${[['input', '✏️ 1-й оператор (ввод)'], ['view', '👁 2-й оператор (просмотр)']].map(([k, n]) => `<button data-act="uzkmode" data-v="${k}" class="flex-1 py-1.5 rounded-lg text-sm transition-all ${(viewOnly() ? 'view' : 'input') === k ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${n}</button>`).join('')}</div>` : '';
   
-  const filterBtns = `<div class="flex gap-1 mb-2 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl text-xs font-semibold">
-    ${[['all', 'Все'], ['bad', '🔴 Только брак'], ['unmpd', '⏳ Не пров. МПД']].map(([f, label]) => `
-      <button data-act="setfilter" data-f="${f}" class="flex-1 py-1.5 rounded-lg transition-all ${listFilter === f ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${label}</button>
+  const bs = tempBatches(), bnCount = bs.reduce((a, b) => a + b.items.length, 0);
+  if (listFilter === 'bn' && !bnCount) listFilter = 'all';
+
+  const filters = [['all', 'Все'], ['bad', '🔴 Брак'], ['unmpd', '⏳ Без МПД']];
+  if (bnCount > 0) filters.push(['bn', `⏳ БН (${bnCount})`]);
+
+  const filterBtns = `<div class="flex gap-1 mb-2 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl text-[11px] font-semibold">
+    ${filters.map(([f, label]) => `
+      <button data-act="setfilter" data-f="${f}" class="flex-1 px-1 py-1.5 rounded-lg transition-all whitespace-nowrap ${listFilter === f ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${label}</button>
     `).join('')}
   </div>`;
 
+  const bnBar = (uzkish() && !viewOnly() && !sel.on && bnCount > 0)
+    ? `<div class="bn-badge flex items-center justify-between gap-2 bg-amber-100 text-amber-700 px-3 py-2 rounded-xl border border-amber-500/50 mb-1.5">
+        <span class="text-xs font-bold">Без номеров: ${bnCount} шт. (${bs.map(x => `БН${x.batch}`).join(', ')})</span>
+        <button data-act="rnopen" class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold whitespace-nowrap">🔢 Заменить</button>
+      </div>` : '';
+
   let last = null;
-  let h = shiftBar() + uzkSw + filterBtns + (uzkish() && !viewOnly() && !sel.on && pipes.length ? '<div class="flex justify-end mb-1"><button data-act="seltoggle" class="px-3 py-1 rounded-xl bg-gray-200 dark:bg-slate-800 text-sm font-semibold">☑ Выбрать несколько</button></div>' : '');
-  
+  let h = shiftBar() + uzkSw + filterBtns + bnBar + (uzkish() && !viewOnly() && !sel.on && pipes.length ? '<div class="flex justify-end mb-1"><button data-act="seltoggle" class="px-3 py-1 rounded-xl bg-gray-200 dark:bg-slate-800 text-sm font-semibold">☑ Выбрать несколько</button></div>' : '');
+
   const visiblePipes = pipes.filter(p => {
     if (listFilter === 'bad') return isBadPipe(p);
     if (listFilter === 'unmpd') return p.mpd1_val === '-' || p.mpd2_val === '-';
+    if (listFilter === 'bn') return isTempPipe(p);
     return true;
   });
 
@@ -887,7 +1167,7 @@ function rList() {
     }
     h += rowHTML(p);
   });
-  if (uzkish() && !viewOnly() && pipes.length && !sel.on) h += '<button data-act="addend" class="w-full py-3 rounded-2xl bg-emerald-600 text-white font-bold shadow-lg shadow-emerald-600/30 mt-2">➕ Добавить трубы в конец списка</button>';
+  if (uzkish() && !viewOnly() && pipes.length && !sel.on) h += '<button data-act="addend" class="w-full py-3 rounded-2xl bg-emerald-700 text-white font-bold shadow-lg shadow-emerald-600/30 mt-2">➕ Добавить трубы в конец списка</button>';
   $('v-list').innerHTML = h; jumpVis();
 }
 function updRow(id, rt) {
@@ -927,7 +1207,7 @@ function uzkModal(id) {
 function minusModal(id) {
   const p = pipes.find(x => x.id === id); if (!p) return;
   modal('<h3 class="font-bold text-center text-lg">Минус · фактическая стенка</h3>' + `<input id="m-val" type="number" step="0.01" inputmode="decimal" value="${p.uzk_minus == null ? '' : p.uzk_minus}" class="w-full border-2 p-3 rounded-xl text-2xl font-bold text-center font-num">` +
-    mb('minsave', 'Сохранить', 'bg-amber-500 text-white', `data-id="${id}"`) + mb('minreset', 'N (сброс)', MC.N, `data-id="${id}"`) + mb('close', 'Отмена', 'text-gray-500'));
+    mb('minsave', 'Сохранить', 'bg-amber-400 text-slate-900', `data-id="${id}"`) + mb('minreset', 'N (сброс)', MC.N, `data-id="${id}"`) + mb('close', 'Отмена', 'text-gray-500'));
 }
 let curKind = '';
 const kindChips = cur => [['', 'Обычная'], ['rep', 'Повтор'], ['probe', 'Проба'], ['repm', 'Повтор МПД']].map(([k, n]) => `<button data-act="kind" data-k="${k}" class="flex-1 py-2 rounded-xl text-sm ${cur === k ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200 dark:bg-slate-700'}">${n}</button>`).join('');
@@ -935,7 +1215,7 @@ function editModal(id) {
   const p = pipes.find(x => x.id === id); if (!p) return; curKind = p.kind || ''; const s = sortOf(p.sort_id) || {};
   modal('<h3 class="font-bold text-center text-lg">Труба №' + p.seq + '</h3>' + `<input id="e-num" value="${esc(p.pipe_number)}" class="w-full border-2 p-3 rounded-xl text-xl font-bold uppercase font-num">` +
     `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` + inp('e-pl', 'Плавка (по умолчанию: ' + (s.plavka || '—') + ')', `value="${esc(p.plavka || '')}"`) + inp('e-pa', 'Партия (по умолчанию: ' + (s.party || '—') + ')', `value="${esc(p.party || '')}"`) +
-    mb('esave', 'Сохранить', 'bg-blue-600 text-white', `data-id="${id}"`) + mb('insform', '➕ Вставить трубу после этой', 'bg-emerald-600 text-white', `data-id="${id}"`) + mb('edel', 'Удалить трубу', 'bg-red-100 text-red-700', `data-id="${id}"`) + mb('close', 'Отмена', 'text-gray-500'));
+    mb('esave', 'Сохранить', 'bg-blue-600 text-white', `data-id="${id}"`) + mb('insform', '➕ Вставить трубу после этой', 'bg-emerald-700 text-white', `data-id="${id}"`) + mb('edel', 'Удалить трубу', 'bg-red-100 text-red-700', `data-id="${id}"`) + mb('close', 'Отмена', 'text-gray-500'));
 }
 async function insModal(id, pre) {
   const p = pipes.find(x => x.id === id); if (!p) return; pre = pre || {}; const s = sortOf(p.sort_id) || {};
@@ -956,7 +1236,7 @@ async function insModal(id, pre) {
     '<p class="text-xs text-gray-500 dark:text-slate-400">Плавка и партия подставлены от этой трубы или из первичного отсорта / соседней пробы.</p>' +
     inp('i-num', 'Номер(а) трубы (обязательно)', 'autocapitalize="characters" class="font-num"') + `<div id="kinds" class="flex flex-wrap gap-1">${kindChips(curKind)}</div>` +
     inp('i-pl', 'Плавка', `value="${esc(pl)}"`) + inp('i-pa', 'Плавка/Партия', `value="${esc(pa)}"`) +
-    mb('insgo', 'Вставить', 'bg-emerald-600 text-white', `data-id="${id}"`) + mb('close', 'Готово', 'text-gray-500'));
+    mb('insgo', 'Вставить', 'bg-emerald-700 text-white', `data-id="${id}"`) + mb('close', 'Готово', 'text-gray-500'));
   setTimeout(() => $('i-num').focus(), 50);
 }
 
@@ -983,16 +1263,41 @@ function rSort() {
   $('v-sort').innerHTML = h;
 }
 function sortForm(next) {
-  curKind = '';
+  curKind = ''; bnMode = false;
+  const bnNext = nextBnBatch();
   modal('<h3 class="font-bold text-center text-lg">Добавить трубы</h3>' +
     `<select id="f-sel" class="w-full border-2 p-3 rounded-xl font-num"><option value="">➕ Новый сортамент</option>${sorts.map(s => `<option value="${s.id}">${esc(sLabel(s))}</option>`).join('')}</select>` +
     `<div id="f-new" class="space-y-2">${inp('f-p', 'Плавка')}${inp('f-d', 'Диаметр, мм (339.7)', 'inputmode="decimal"')}${inp('f-w', 'Толщина стенки (10.92)', 'inputmode="decimal"')}${inp('f-g', 'Марка стали (N80Q)')}${inp('f-n', 'Номер партии')}</div>` +
     `<div id="f-ex" class="space-y-2" style="display:none"><p class="text-xs text-gray-500 dark:text-slate-400">Плавка и партия подставлены от предыдущей трубы этого сортамента — измените, если они другие.</p><div id="kinds" class="flex flex-wrap gap-1">${kindChips('')}</div>${inp('f-xp', 'Плавка')}${inp('f-xa', 'Партия')}</div>` +
     '<label class="block text-xs text-gray-600 dark:text-slate-400">Поставить на позицию № (остальные сдвинутся вниз)</label>' + inp('f-s', '', `type="number" inputmode="numeric" value="${next}"`) +
-    '<textarea id="f-nums" rows="4" placeholder="Номера: через пробел, запятую, с новой строки или диапазоном 5525-5530" class="w-full border-2 p-3 rounded-xl uppercase font-num"></textarea><p id="f-prev" class="text-xs text-gray-500 dark:text-slate-400"></p>' +
+    `<div class="flex gap-1 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl text-xs font-semibold">
+      <button data-act="bnmode" data-v="0" id="f-btn-nums" class="flex-1 py-2 rounded-lg bg-blue-600 text-white font-bold">🔢 С номерами</button>
+      <button data-act="bnmode" data-v="1" id="f-btn-bn" class="flex-1 py-2 rounded-lg text-slate-600 dark:text-slate-300">⏳ Без номеров (БН${bnNext})</button>
+    </div>` +
+    '<div id="f-nums-wrap"><textarea id="f-nums" rows="4" placeholder="Номера: через пробел, запятую, с новой строки или диапазоном 5525-5530" class="w-full border-2 p-3 rounded-xl uppercase font-num"></textarea><p id="f-prev" class="text-xs text-gray-500 dark:text-slate-400 mt-1"></p></div>' +
+    `<div id="f-bn-wrap" style="display:none" class="space-y-2">
+      ${inp('f-bn-cnt', 'Количество труб (1–500)', 'type="number" min="1" max="500" inputmode="numeric" value="200"')}
+      <div class="flex gap-1 text-xs font-bold">${[20, 50, 100, 200].map(n => `<button data-act="bncnt" data-v="${n}" class="flex-1 py-1.5 rounded-lg bg-gray-200 dark:bg-slate-700">${n}</button>`).join('')}</div>
+      <p id="f-bn-prev" class="text-xs font-semibold text-amber-700 dark:text-amber-400"></p>
+    </div>` +
     mb('sortsave', 'Добавить', 'bg-blue-600 text-white') + mb('close', 'Отмена', 'text-gray-500'));
+  updBnPrev();
 }
 document.addEventListener('input', async e => {
+  if (e.target.id === 'f-bn-cnt') return updBnPrev();
+  if (e.target.id === 'rn-nums') {
+    rnState.raw = e.target.value;
+    rnState.vals = parseRenameList(rnState.raw);
+    return rnRenderPreview();
+  }
+  if (e.target.id === 'rn-start') {
+    rnState.startNum = parseInt(e.target.value, 10) || 1;
+    return rnRenderPreview();
+  }
+  if (e.target.dataset && e.target.dataset.rnI !== undefined) {
+    rnState.vals[+e.target.dataset.rnI] = e.target.value.trim().toUpperCase();
+    return rnRefreshWarnings();
+  }
   if (e.target.id === 'f-nums') {
     const a = expand(e.target.value);
     $('f-prev').textContent = a.length ? `Будет добавлено: ${a.length} (${a[0]}${a.length > 1 ? ' … ' + a[a.length - 1] : ''})` : '';
@@ -1026,6 +1331,13 @@ document.addEventListener('input', async e => {
 });
 
 document.addEventListener('change', e => {
+  if (e.target.id === 'rn-batch') {
+    rnState.batch = +e.target.value;
+    const b = tempBatches().find(x => x.batch === rnState.batch);
+    const first = b && b.items[0] ? parseTemp(b.items[0].pipe_number) : null;
+    rnState.startNum = first ? first.num : 1;
+    return rnModal();
+  }
   if (e.target.id === 'f-sel') { const v = e.target.value; $('f-new').style.display = v ? 'none' : 'block'; $('f-ex').style.display = v ? 'block' : 'none'; if (v) inheritFor(v); }
   if (e.target.id === 'stat-limit') {
     const val = parseInt(e.target.value);
@@ -1057,29 +1369,49 @@ async function inheritFor(sid) {
 
   $('f-xp').value = defPl; 
   $('f-xa').value = defPa;
-  curKind = prev ? (prev.kind || '') : ''; 
+  curKind = bnMode ? '' : (prev ? (prev.kind || '') : '');
   $('kinds').innerHTML = kindChips(curKind);
 }
 
 async function sortSave() {
-  const g = id => $(id).value.trim(), nums = expand(g('f-nums')), selId = g('f-sel');
-  if (!nums.length) return toast('Введите номера труб');
+  const g = id => $(id).value.trim(), selId = g('f-sel');
+  let nums = [], bnBatch = 0;
+  if (bnMode) {
+    const cnt = parseInt(g('f-bn-cnt'), 10);
+    if (!(cnt >= 1 && cnt <= 500)) return toast('Укажите количество от 1 до 500');
+    bnBatch = nextBnBatch();
+    nums = Array.from({ length: cnt }, (_, i) => `БН${bnBatch}-${i + 1}`);
+  } else {
+    nums = expand(g('f-nums'));
+    if (!nums.length) return toast('Введите номера труб');
+  }
   if (!selId && (!g('f-d') || !g('f-w'))) return toast('Нужны диаметр и стенка');
-  const have = new Set(pipes.map(p => p.pipe_number)), fresh = selId && ['rep', 'repm', 'probe'].includes(curKind) ? nums : nums.filter(n => !have.has(n));
+  const have = new Set(pipes.map(p => p.pipe_number));
+  const fresh = bnMode ? nums : (selId && ['rep', 'repm', 'probe'].includes(curKind) ? nums : nums.filter(n => !have.has(n)));
   if (!fresh.length) return toast('Все номера уже есть в смене' + (selId ? '. Для повтора/пробы выберите соответствующий тип' : ''));
+  const btn = document.querySelector('[data-act="sortsave"]');
+  if (btn) { btn.disabled = true; btn.textContent = 'Сохранение…'; }
   let sid = selId, created = null;
   if (!sid) {
     const { data, error } = await db.from('sortaments').insert({ shift_id: view.id, plavka: g('f-p'), diameter: g('f-d'), wall: g('f-w'), grade: g('f-g'), party: g('f-n'), special: 'curve' }).select().single();
-    if (error) return toast(error.message); sid = created = data.id;
+    if (error) { if (btn) { btn.disabled = false; btn.textContent = 'Добавить'; } return toast(error.message); }
+    sid = created = data.id;
   }
   const so = selId ? sorts.find(x => x.id === selId) : null, xp = selId ? g('f-xp') : '', xa = selId ? g('f-xa') : '';
   const start = Math.min(Math.max(parseInt(g('f-s')) || pipes.length + 1, 1), pipes.length + 1);
   if (start <= pipes.length) await db.rpc('make_room', { p_shift: view.id, p_at: start, p_count: fresh.length });
   const { error: e2 } = await db.from('pipes').insert(fresh.map((n, i) => ({ shift_id: view.id, sort_id: sid, seq: start + i, pipe_number: n, added_by: ses.name,
-    plavka: so && xp && xp !== (so.plavka || '') ? xp : null, party: so && xa && xa !== (so.party || '') ? xa : null, kind: so && curKind ? curKind : null })));
-  if (e2) { if (created) await db.from('sortaments').delete().eq('id', created); await db.rpc('renumber_shift', { p_shift: view.id }); return toast(e2.message); }
+    plavka: so && xp && xp !== (so.plavka || '') ? xp : null, party: so && xa && xa !== (so.party || '') ? xa : null, kind: !bnMode && so && curKind ? curKind : null })));
+  if (e2) {
+    if (created) await db.from('sortaments').delete().eq('id', created);
+    await db.rpc('renumber_shift', { p_shift: view.id });
+    if (btn) { btn.disabled = false; btn.textContent = 'Добавить'; }
+    return toast(e2.message);
+  }
   await db.rpc('renumber_shift', { p_shift: view.id });
-  closeM(); toast(`Добавлено труб: ${fresh.length}` + (nums.length - fresh.length ? `, дублей пропущено: ${nums.length - fresh.length}` : '')); await fetchAll(); setTab('list');
+  closeM();
+  toast(bnMode ? `Добавлена пачка БН${bnBatch}: ${fresh.length} шт.` : (`Добавлено труб: ${fresh.length}` + (nums.length - fresh.length ? `, дублей пропущено: ${nums.length - fresh.length}` : '')));
+  await fetchAll(); setTab('list');
 }
 
 // ===== Отчёт =====
@@ -1307,9 +1639,9 @@ function rArchDet(v) {
   const { sh, rows } = arch.det, q = arch.q.toUpperCase();
   const f = rows.filter(p => !q || p.pipe_number.includes(q) || [p.uzk_by, p.added_by, p.mpd1_by, p.mpd2_by].some(x => x && x.toUpperCase().includes(q)));
   const mr = (n, p) => `<div>МПД ${n}: <b>${esc(mLab(p['mpd' + n + '_val']))}</b> <span class="text-gray-500 dark:text-slate-400">— ${esc(p['mpd' + n + '_by'] || '—')} ${hhmm(p['mpd' + n + '_at'])}</span></div>`;
-  v.innerHTML = `<div class="flex gap-2">${mb('aback', '‹ Назад', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !py-2 !text-base')}${mb('ashare', 'Отчёт', 'bg-blue-600 text-white !py-2 !text-base')}${mb('ashareimg', '📷', 'bg-emerald-600 text-white !py-2 !text-base')}${role() === 'admin' ? mb('admshift', '🗑', 'bg-red-600 text-white !py-2 !text-base') : ''}</div><div class="font-bold px-1">${sTitle(sh)}</div>
+  v.innerHTML = `<div class="flex gap-2">${mb('aback', '‹ Назад', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !py-2 !text-base')}${mb('ashare', 'Отчёт', 'bg-blue-600 text-white !py-2 !text-base')}${mb('ashareimg', '📷', 'bg-emerald-700 text-white !py-2 !text-base')}${role() === 'admin' ? mb('admshift', '🗑', 'bg-red-600 text-white !py-2 !text-base') : ''}</div><div class="font-bold px-1">${sTitle(sh)}</div>
     <input id="a-q" placeholder="Поиск: номер трубы или имя" value="${esc(arch.q)}" class="w-full border-2 p-2 rounded-xl font-num">` +
-    f.map(p => { const s = p.sortaments || {}; return `<div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200/80 dark:border-slate-800 text-sm"><div class="flex justify-between"><b class="font-num text-base">${p.seq}. ${esc(p.pipe_number)}</b><span class="text-gray-500 dark:text-slate-400 font-num">${esc((p.plavka || s.plavka) ? 'пл. ' + (p.plavka || s.plavka) : '')}${p.party ? ' п.' + esc(p.party) : ''}${p.kind ? ' · ' + ({ rep: 'повтор', probe: 'проба', repm: 'повтор МПД' }[p.kind]) : ''} ${esc(s.diameter || '')}x${esc(s.wall || '')}</span></div>
+    f.map(p => { const s = p.sortaments || {}; return `<div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200/80 dark:border-slate-800 text-sm"><div class="flex justify-between"><b class="font-num text-base">${p.seq}. ${esc(p.pipe_number)}${isTempPipe(p) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-bold">б/н</span>' : ''}</b><span class="text-gray-500 dark:text-slate-400 font-num">${esc((p.plavka || s.plavka) ? 'пл. ' + (p.plavka || s.plavka) : '')}${p.party ? ' п.' + esc(p.party) : ''}${p.kind ? ' · ' + ({ rep: 'повтор', probe: 'проба', repm: 'повтор МПД' }[p.kind]) : ''} ${esc(s.diameter || '')}x${esc(s.wall || '')}</span></div>
       <div>УЗК: <b>${esc(uLab(p))}</b>${p.uzk_minus != null ? ' · <b>' + esc(isOtk() ? 'S-' : 'S- ' + p.uzk_minus) + '</b>' : ''} <span class="text-gray-500 dark:text-slate-400">— ${esc(p.uzk_by || p.added_by || '—')} ${hhmm(p.uzk_at)}</span></div>${mr(1, p)}${mr(2, p)}</div>`; }).join('');
 }
 document.addEventListener('input', e => { if (e.target.id === 'a-q') { arch.q = e.target.value; const pos = e.target.selectionStart; rArchDet($('v-arch')); const n = $('a-q'); n.focus(); n.setSelectionRange(pos, pos); } });
@@ -1419,7 +1751,7 @@ const WPS = {
   waves: "<svg xmlns='http://www.w3.org/2000/svg' width='160' height='80'><g fill='none' stroke='#0ea5e9' stroke-opacity='.25' stroke-width='3' stroke-linecap='round'><path d='M0 20q20-20 40 0t40 0t40 0t40 0'/><path d='M0 50q20-20 40 0t40 0t40 0t40 0' stroke='#64748b' stroke-opacity='.2'/></g></svg>",
   plate: "<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80'><g fill='none' stroke='#64748b' stroke-opacity='.18' stroke-width='2'><path d='M40 0L80 40L40 80L0 40Z'/><circle cx='40' cy='40' r='4'/></g></svg>"
 };
-const ACC = { blue: '#2563eb', emerald: '#059669', amber: '#d97706', violet: '#7c3aed', rose: '#e11d48' };
+const ACC = { blue: '#2563eb', emerald: '#047857', amber: '#b45309', violet: '#7c3aed', rose: '#e11d48' };
 let look = Object.assign({ acc: 'blue', wp: 'pipes' }, JSON.parse(localStorage.getItem('look') || '{}'));
 const saveLook = () => localStorage.setItem('look', JSON.stringify(look));
 const IMGS = { ind: 'wp-ind.jpg', fun: 'wp-fun.jpg', coffee: 'wp-coffee.jpg' };
@@ -1482,7 +1814,7 @@ function botReply(raw) {
 async function botSay(q) { await db.from('messages').insert({ user_id: BOT_UID, name: 'Трубоша', avatar: '🤖', text: botReply(q) }); }
 
 // ===== Отпуска =====
-const KC = { vac: 'bg-emerald-500', donor: 'bg-rose-500', sick: 'bg-amber-500' }, KN = { vac: '🏖 Отпуск', donor: '🩸 Донорский день', sick: '🤒 Больничный' };
+const KC = { vac: 'bg-emerald-700', donor: 'bg-rose-700', sick: 'bg-amber-700' }, KN = { vac: '🏖 Отпуск', donor: '🩸 Донорский день', sick: '🤒 Больничный' };
 const MN = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
 let cal = { m: null, abs: [], notes: {}, mode: 'view', kind: 'vac', fresh: false, file: null, day: null }, paint = null;
 const todayK = () => new Date(kNow()).toISOString().slice(0, 10);
@@ -1499,7 +1831,7 @@ function rCal(noLoad) {
   let cells = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'].map(x => `<div class="text-center text-xs text-gray-500 dark:text-slate-400">${x}</div>`).join('') + '<div></div>'.repeat(pad);
   for (let n = 1; n <= r.last; n++) {
     const d = `${cal.m}-${String(n).padStart(2, '0')}`, mine = cal.abs.find(a => a.day === d && a.user_id === ses.uid), oth = cal.abs.filter(a => a.day === d && a.user_id !== ses.uid);
-    cells += `<div data-day="${d}" class="relative h-14 rounded-xl border text-center leading-tight ${mine ? KC[mine.kind] + ' text-white' : 'bg-white dark:bg-slate-800'} ${d === td ? 'ring-2 ring-blue-500' : ''}"><div class="font-bold text-xs">${n}</div><div class="text-[9px] opacity-80">☀${letter(d, 'D')} 🌙${letter(d, 'N')}</div><div class="text-[10px] leading-none">${oth.slice(0, 3).map(a => esc(a.avatar || '👤')).join('')}${oth.length > 3 ? '+' + (oth.length - 3) : ''}</div>${cal.notes[d] ? '<span class="absolute top-0 right-0.5 text-[9px]">💬</span>' : ''}</div>`;
+    cells += `<div data-day="${d}" class="relative h-14 rounded-xl border text-center leading-tight ${mine ? KC[mine.kind] + ' text-white' : 'bg-white dark:bg-slate-800'} ${d === td ? 'ring-2 ring-blue-500' : ''}"><div class="font-bold text-xs">${n}</div><div class="text-[11px] opacity-80">☀${letter(d, 'D')} 🌙${letter(d, 'N')}</div><div class="text-[11px] leading-none">${oth.slice(0, 3).map(a => esc(a.avatar || '👤')).join('')}${oth.length > 3 ? '+' + (oth.length - 3) : ''}</div>${cal.notes[d] ? '<span class="absolute top-0 right-0.5 text-[11px]">💬</span>' : ''}</div>`;
   }
   $('v-cal').innerHTML = `<div class="flex items-center justify-between bg-white dark:bg-slate-800 rounded-2xl p-2 shadow-sm border border-slate-200/80 dark:border-slate-800"><button data-act="cprev" class="px-4 py-2 text-xl font-bold">‹</button><b>${MN[r.m - 1]} ${r.y}</b><button data-act="cnext" class="px-4 py-2 text-xl font-bold">›</button></div>
     <div class="flex gap-1">${chip('cmode', 'view', '👁 Смотреть', !draw)}${chip('cmode', 'draw', '✏️ Отмечать себя', draw)}</div>
@@ -1628,6 +1960,23 @@ document.addEventListener('click', async e => {
       sel.on = false; sel.ids.clear(); selBar(); toast('Удалено: ' + ids.length); return fetchAll();
     }
     case 'setfilter': listFilter = d.f; return rList();
+    case 'bnmode': {
+      bnMode = d.v === '1';
+      if ($('kinds')) {
+        if (bnMode) { curKind = ''; $('kinds').innerHTML = kindChips(''); }
+        $('kinds').style.display = bnMode ? 'none' : 'flex';
+      }
+      $('f-nums-wrap').style.display = bnMode ? 'none' : 'block';
+      $('f-bn-wrap').style.display = bnMode ? 'block' : 'none';
+      $('f-btn-nums').className = `flex-1 py-2 rounded-lg ${bnMode ? 'text-slate-600 dark:text-slate-300' : 'bg-blue-600 text-white font-bold'}`;
+      $('f-btn-bn').className = `flex-1 py-2 rounded-lg ${bnMode ? 'bg-blue-600 text-white font-bold' : 'text-slate-600 dark:text-slate-300'}`;
+      updBnPrev();
+      return;
+    }
+    case 'bncnt': $('f-bn-cnt').value = d.v; return updBnPrev();
+    case 'rnopen': return rnOpen('batch');
+    case 'selrename': return rnOpen('sel');
+    case 'rnapply': return applyBatchRename();
     case 'togglecompact':
       navCompact = e.target.checked;
       localStorage.setItem('navCompact', navCompact ? '1' : '0');
@@ -1780,7 +2129,7 @@ async function init() {
   const c = window.APP_CONFIG || {};
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(c.url || '') || (c.key || '').length < 20) { setStatus('Нет ключей', 'bg-red-600'); return; }
   db = window.supabase.createClient(c.url, c.key);
-  setStatus('Готово', 'bg-emerald-600');
+  setStatus('Готово', 'bg-emerald-700');
   alertInit();
   window.addEventListener('resize', layoutVars);
   window.addEventListener('pagehide', flushAll); document.addEventListener('visibilitychange', () => { if (document.hidden) flushAll(); });

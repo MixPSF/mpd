@@ -1,7 +1,7 @@
-const CACHE = 'mpd-uzk-v29';
-const SHELL = ['./', './index.html', './config.js', './manifest.json', './icon-192.png', './icon-512.png', './wp-ind.jpg', './wp-fun.jpg', './wp-coffee.jpg'];
+const CACHE = 'mpd-uzk-v31';
+const SHELL = ['./', './index.html', './config.js', './supabase.js', './tailwindcss.js', './manifest.json', './icon-192.png', './icon-512.png', './wp-ind.jpg', './wp-fun.jpg', './wp-coffee.jpg'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));   // один недоступный файл не ломает установку
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
