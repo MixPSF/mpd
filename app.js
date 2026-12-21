@@ -119,7 +119,7 @@ document.addEventListener('click', async e => {
     }
     case 'ndel': { await db.from('day_notes').delete().eq('id', d.id); if (d.p) db.storage.from('daynotes').remove([d.p]); cal.notes[cal.day] = Math.max(0, (cal.notes[cal.day] || 1) - 1); rCal(true); return calDay(cal.day); }
     case 'admform': return startUI('adm');
-    case 'admback': return ses.ws ? toUsers() : startWs();
+    case 'admback': return toUsers();
     case 'admlogin': return doAdminLogin();
     case 'admfirst': {
       const a = $('af-new').value; if (a.length < 4 || a === 'admin') return toast('Минимум 4 символа и не «admin»'); if (a !== $('af-new2').value) return toast('Пароли не совпадают');
@@ -138,6 +138,7 @@ document.addEventListener('click', async e => {
     }
     case 'admshift': { if (!confirm('Удалить эту смену из архива?')) return; if (await admRpc('admin_delete_shift', { p_id: arch.det.sh.id })) { arch.det = null; arch.rows = null; toast('Смена удалена'); rArch(); } return; }
     case 'admrel': { if (await admRpc('admin_release_user', { p_id: d.id })) toast('Вход для этой учётки освобождён'); return; }
+    case 'admapprove': { if (await admRpc('admin_approve_user', { p_id: d.id, p_approved: true })) { toast('Пользователь утверждён'); rAdmin(); } return; }
     case 'grole':
       window._gRole = d.r;
       return rSet();
@@ -190,6 +191,10 @@ document.addEventListener('click', async e => {
         return toast(em);
       }
       try { history.replaceState(null, '', location.pathname); } catch (er) {}
+      if (data.approved === false) {
+        toast('Заявка отправлена! Вашу учётку утвердит администратор.');
+        return toUsers();
+      }
       ses = { ws: true, uid: data.user_id, name: data.name, avatar: data.avatar, role: data.role, pin: false, is_guest: !!data.is_guest };
       saveS();
       return enter();
@@ -228,7 +233,7 @@ document.addEventListener('click', async e => {
     case 'newuser': st.nm = ''; return startUI('new');
     case 'av': st.nm = $('n-name').value; st.av = d.a; return startUI('new');
     case 'create': { const name = $('n-name').value.trim(); if (name.length < 2) return toast('Имя — минимум 2 символа'); if (st.users.some(u => normName(u.name) === normName(name)) || ['admin', 'администратор', 'трубоша', 'бот', 'bot'].includes(normName(name))) return toast('Такое имя уже есть'); const { data, error } = await db.rpc('register_user', { p_name: name, p_avatar: st.av }); if (error) return toast(/name_taken/.test(error.message) ? 'Такое имя уже есть' : error.message); st.pick = { id: data, name, avatar: st.av, has_pin: false }; return startUI('role'); }
-    case 'pick': st.pick = st.users.find(u => u.id === d.id); return startUI('role');
+    case 'pick': { const u = st.users.find(x => x.id === d.id); if (u && u.approved === false) return toast('Учётная запись ожидает подтверждения администратора'); st.pick = u; return startUI('role'); }
     case 'role': st.role = d.r; { const pin = $('l-pin') && $('l-pin').value; startUI('role'); if (pin) $('l-pin').value = pin; return; }
     case 'login': return doLogin();
     case 'logout': return logout();
@@ -301,7 +306,7 @@ async function init() {
     const { data, error } = await db.rpc('check_app_invite', { p_token: invParam });
     st.inv = error ? { ok: false, error: 'not_found' } : (data || { ok: false, error: 'not_found' });
     startUI('invite');
-  } else if (ses.uid) enter(); else if (ses.ws) toUsers(); else startWs();
+  } else if (ses.uid) enter(); else toUsers();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && ses.uid && cur) { heartbeat(); rollover(); fetchAll(); loadMsgs(); } });
 }
 try { init(); } catch (e) { setStatus('ОШИБКА', 'bg-red-600'); showErr(e.message); }

@@ -86,7 +86,7 @@ const ADMIN_UID = '00000000-0000-0000-0000-000000000001';
 let lockModal = false;
 async function loadUsers() {
   try { await db.rpc('cleanup_expired_guests'); } catch (e) {}
-  const { data, error } = await db.from('users').select('id,name,avatar,has_pin,role,is_guest,active').order('name');
+  const { data, error } = await db.from('users').select('id,name,avatar,has_pin,role,is_guest,active,approved').order('name');
   if (error) {
     const f = await db.from('users').select('id,name,avatar,has_pin,role').order('name');
     st.users = f.data || [];
@@ -100,7 +100,21 @@ function startUI(step) {
   let h = '';
   if (step === 'ws') h = (st.wsExists ? card('Пароль цеха', inp('w-pass', 'Пароль цеха', 'type="password"') + mb('ws', 'Продолжить', 'bg-blue-600 text-white'))
     : card('Пароль цеха ещё не задан', '<p class="text-sm text-gray-600">Его задаёт администратор: войдите как администратор ниже.</p>')) + admLink();
-  if (step === 'users') h = card('Кто вы?', st.users.map(u => `<button data-act="pick" data-id="${u.id}" class="w-full py-3 px-3 text-left bg-gray-100 dark:bg-slate-800 rounded-xl font-semibold flex items-center justify-between gap-2"><span class="truncate">${esc(u.avatar)} ${esc(u.name)} ${u.has_pin ? '🔒' : ''}</span>${u.is_guest ? '<span class="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold shrink-0">гость</span>' : ''}${u.role && ROLES[u.role] ? `<span class="text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold shrink-0">${ROLES[u.role]}</span>` : ''}</button>`).join('') + mb('newuser', '➕ Новый пользователь', 'bg-blue-600 text-white')) + admLink();
+  if (step === 'users') h = card('Кто вы?', (st.users.length
+    ? st.users.map(u => {
+        const pending = u.approved === false;
+        const cls = pending
+          ? 'w-full py-3 px-3 text-left bg-gray-100/70 dark:bg-slate-800/50 rounded-xl font-semibold flex items-center justify-between gap-2 border-l-4 border-slate-400 opacity-60'
+          : 'w-full py-3 px-3 text-left bg-emerald-50/70 dark:bg-emerald-950/30 rounded-xl font-semibold flex items-center justify-between gap-2 border-l-4 border-emerald-500';
+        const badges = (pending
+          ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-slate-300 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-bold shrink-0">⏳ на проверке</span>'
+          : '<span class="text-[11px] text-emerald-700 dark:text-emerald-400 font-bold shrink-0">✓</span>')
+          + (u.is_guest ? '<span class="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold shrink-0">гость</span>' : '')
+          + (u.role && ROLES[u.role] ? `<span class="text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold shrink-0">${ROLES[u.role]}</span>` : '');
+        return `<button data-act="pick" data-id="${u.id}" class="${cls}"><span class="truncate">${esc(u.avatar)} ${esc(u.name)} ${u.has_pin ? '🔒' : ''}</span><span class="flex items-center gap-1 shrink-0">${badges}</span></button>`;
+      }).join('')
+    : '<p class="text-sm text-gray-500 dark:text-slate-400 text-center py-2">Пользователей пока нет</p>')
+    + '<p class="text-xs text-center text-gray-500 dark:text-slate-400 pt-1">Регистрация новых пользователей — только по ссылке-приглашению.</p>') + admLink();
   if (step === 'new') h = card('Новый пользователь', inp('n-name', 'Имя / ник', `value="${esc(st.nm)}" maxlength="30"`) +
     '<div class="grid grid-cols-8 gap-1">' + AVS.map(a => `<button data-act="av" data-a="${a}" class="text-2xl py-1 rounded-lg ${a === st.av ? 'bg-blue-200 dark:bg-blue-900' : ''}">${a}</button>`).join('') + '</div>' +
     mb('create', 'Создать', 'bg-blue-600 text-white') + mb('users', 'Назад', 'text-gray-500')) + admLink();
@@ -125,13 +139,13 @@ function startUI(step) {
       h = card('🎟 Приглашение в цех', `<div class="py-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-800 text-center text-sm font-bold">Роль: ${ROLES[iv.role] || iv.role}</div>` +
         inp('inv-name', 'Ваше имя / ник', `value="${esc(st.nm)}" maxlength="30"`) +
         '<div class="grid grid-cols-8 gap-1">' + AVS.map(a => `<button data-act="invav" data-a="${a}" class="text-2xl py-1 rounded-lg ${a === st.av ? 'bg-blue-200 dark:bg-blue-900' : ''}">${a}</button>`).join('') + '</div>' +
-        mb('invredeem', 'Создать и войти', 'bg-emerald-700 text-white') + mb('admback', 'Отмена', 'text-gray-500'));
+        '<p class="text-xs text-gray-500 dark:text-slate-400 text-center">После отправки заявка появится в списке и откроется после утверждения администратором.</p>' + mb('invredeem', 'Отправить заявку', 'bg-emerald-700 text-white') + mb('admback', 'Отмена', 'text-gray-500'));
     }
   }
   $('start').innerHTML = h; applyLook();
 }
 async function startWs() { const { data } = await db.rpc('ws_exists'); st.wsExists = !!data; startUI('ws'); }
-async function toUsers() { await loadUsers(); startUI(st.users.length ? 'users' : 'new'); }
+async function toUsers() { await loadUsers(); startUI('users'); }
 async function doLogin() {
   const { data, error } = await db.rpc('claim_session', { p_id: st.pick.id, p_sid: SID, p_pin: st.pick.has_pin ? $('l-pin').value : '' });
   if (error) return toast(error.message);
@@ -181,7 +195,8 @@ async function enter() {
     const { data: rs } = await db.rpc('resume_session', { p_id: ses.uid, p_sid: SID });
     if (rs === 'busy') { toast('Эта учётная запись открыта на другом устройстве'); return logout(true); }
     if (rs === 'gone') { toast('Учётная запись удалена'); return logout(true); }
-    const { data: meRow } = await db.from('users').select('name,avatar,role,is_guest,guest_expires_at,active').eq('id', ses.uid).maybeSingle();
+    const { data: meRow } = await db.from('users').select('name,avatar,role,is_guest,guest_expires_at,active,approved').eq('id', ses.uid).maybeSingle();
+    if (meRow && meRow.approved === false) { toast('Учётная запись ожидает подтверждения администратора'); return logout(true); }
     if (meRow && (meRow.active === false || (meRow.is_guest && meRow.guest_expires_at && new Date(meRow.guest_expires_at) < new Date()))) {
       toast('Срок гостевого доступа истёк');
       return logout(true);
