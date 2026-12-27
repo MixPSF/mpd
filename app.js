@@ -15,7 +15,7 @@ document.addEventListener('click', async e => {
     case 'seldel': {
       if (!sel.ids.size) return toast('Ничего не выбрано'); if (!confirm('Удалить труб: ' + sel.ids.size + '? Нумерация ниже сдвинется.')) return;
       const ids = [...sel.ids], { error } = await db.rpc('delete_pipes', { p_ids: ids }); if (error) return toast(error.message);
-      sel.on = false; sel.ids.clear(); selBar(); toast('Удалено: ' + ids.length); return fetchAll();
+      sel.on = false; sel.ids.clear(); selBar(); toast('Удалено: ' + ids.length); return collapseRows(ids, () => fetchAll());
     }
     case 'setfilter': listFilter = d.f; return rList();
     case 'bnmode': {
@@ -250,7 +250,8 @@ document.addEventListener('click', async e => {
     case 'uzkset': setUzk(d.id, { uzk_def: 'N' }); return closeM();
     case 'minsave': { const v = parseFloat($('m-val').value.replace(',', '.')); if (!(v > 0)) return toast('Введите толщину числом'); setUzk(d.id, { uzk_minus: v }); return closeM(); }
     case 'minreset': setUzk(d.id, { uzk_minus: null }); return closeM();
-    case 'edel': { if (!confirm('Удалить трубу? Нумерация ниже сдвинется.')) return; closeM(); const { error } = await db.rpc('delete_pipe', { p_id: d.id }); if (error) return toast(error.message); return fetchAll(); }
+    case 'edel': { if (!confirm('Удалить трубу? Нумерация ниже сдвинется.')) return; closeM(); const { error } = await db.rpc('delete_pipe', { p_id: d.id }); if (error) return toast(error.message); return collapseRows([d.id], () => fetchAll()); }
+    case 'mpdnext': return scrollToNextMpd();
     case 'sortform': return sortForm(d.next);
     case 'sortsave': return sortSave();
     case 'sortdel': { if (!confirm('Удалить сортамент вместе со всеми его трубами?')) return; const { error } = await db.rpc('delete_sortament', { p_id: d.id }); if (error) return toast(error.message); return fetchAll(); }
@@ -283,6 +284,7 @@ $('modal').addEventListener('click', e => { if (e.target.id === 'modal' && !lock
 async function init() {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
   applyTheme();
+  if (typeof layoutVars === 'function') layoutVars();
   await initCacheDB();
   syncArchiveCache();
   const c = window.APP_CONFIG || {};

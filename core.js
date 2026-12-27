@@ -15,7 +15,7 @@ const BR = ['Б', 'А', 'В', 'Г'], ANCH = '2026-11-17';
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const buzz = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch (e) {} };
-const setStatus = (t, c) => { const b = $('sync-status'); b.textContent = t; b.className = 'text-xs px-2 py-1 rounded ' + c; };
+const setStatus = (t, c) => { const b = $('sync-status'); b.textContent = t; b.className = 'text-[11px] px-2 py-0.5 rounded-lg leading-tight ' + c; if (typeof layoutVars === 'function') layoutVars(); };
 const hhmm = iso => iso ? new Date(iso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '';
 
 let tt; 
@@ -55,7 +55,7 @@ let fixTried = '', rfT = null;
 const sel = { on: false, ids: new Set(), last: null, range: false };
 const flashes = {};
 const flashStyle = p => { const f = flashes[p.id]; if (!f) return ''; const el = (Date.now() - f.t) / 1000; if (el >= 5) { delete flashes[p.id]; return ''; } return `style="animation:${f.k} 5s ease-out ${-el}s"`; };
-const q = {}, lastEdit = {}; let touching = false, needR = false, tick2 = null, alertSt = null, alertTimer = null;
+const q = {}, inFlight = new Set(), lastEdit = {}; let touching = false, needR = false, tick2 = null, alertSt = null, alertTimer = null;
 let ses = JSON.parse(localStorage.getItem('ses4') || '{}');
 let cols = Object.assign({ uzk: 1, minus: 1, mpd: 1, curve: 0 }, JSON.parse(localStorage.getItem('cols') || '{}'));
 let st = { step: 'ws', users: [], pick: null, av: AVS[0], nm: '', role: 'uzk' };
@@ -86,20 +86,13 @@ const ADMIN_UID = '00000000-0000-0000-0000-000000000001';
 let lockModal = false;
 async function loadUsers() {
   try { await db.rpc('cleanup_expired_guests'); } catch (e) {}
-  let res = await db.from('users').select('id,name,avatar,has_pin,role,is_guest,active,approved').order('name');
-  if (res.error) {
-    res = await db.from('users').select('id,name,avatar,has_pin,role').order('name');
+  const { data, error } = await db.from('users').select('id,name,avatar,has_pin,role,is_guest,active,approved').order('name');
+  if (error) {
+    const f = await db.from('users').select('id,name,avatar,has_pin,role').order('name');
+    st.users = f.data || [];
+  } else {
+    st.users = (data || []).filter(u => u.active !== false);
   }
-  if (res.error) {
-    res = await db.from('users').select('id,name,avatar,has_pin').order('name');
-  }
-  if (res.error) {
-    showErr('Ошибка загрузки пользователей: ' + res.error.message);
-    st.users = [];
-    return;
-  }
-  showErr('');
-  st.users = (res.data || []).filter(u => u.active !== false);
 }
 const admLink = () => mb('admform', '🛠 Вход для администратора', 'text-gray-500 !text-base');
 function startUI(step) {
@@ -159,6 +152,9 @@ async function doLogin() {
   if (data === 'bad_pin') return toast('Неверный пароль учётки');
   if (data === 'busy') return toast('Эта учётная запись сейчас открыта на другом устройстве.');
   if (data === 'gone') { toast('Учётная запись удалена'); return toUsers(); }
+  if (data === 'unapproved') return toast('Учётная запись ожидает подтверждения администратора');
+  if (data === 'inactive') { toast('Учётная запись отключена'); return toUsers(); }
+  if (data === 'expired') { toast('Срок гостевого доступа истёк'); return toUsers(); }
   let userRole = st.pick.role && ROLES[st.pick.role] ? st.pick.role : st.role;
   if (!st.pick.role) {
     const { data: locked } = await db.rpc('set_user_role_once', { p_id: st.pick.id, p_sid: SID, p_role: userRole });
@@ -202,10 +198,17 @@ async function enter() {
     const { data: rs } = await db.rpc('resume_session', { p_id: ses.uid, p_sid: SID });
     if (rs === 'busy') { toast('Эта учётная запись открыта на другом устройстве'); return logout(true); }
     if (rs === 'gone') { toast('Учётная запись удалена'); return logout(true); }
+    if (rs === 'unapproved') { toast('Учётная запись ожидает подтверждения администратора'); return logout(true); }
+    if (rs === 'inactive') { toast('Учётная запись отключена'); return logout(true); }
+    if (rs === 'expired') { toast('Срок гостевого доступа истёк'); return logout(true); }
     const { data: meRow } = await db.from('users').select('name,avatar,role,is_guest,guest_expires_at,active,approved').eq('id', ses.uid).maybeSingle();
     if (meRow && meRow.approved === false) { toast('Учётная запись ожидает подтверждения администратора'); return logout(true); }
-    if (meRow && (meRow.active === false || (meRow.is_guest && meRow.guest_expires_at && new Date(meRow.guest_expires_at) < new Date()))) {
+    if (meRow && meRow.is_guest && meRow.guest_expires_at && new Date(meRow.guest_expires_at) < new Date()) {
       toast('Срок гостевого доступа истёк');
+      return logout(true);
+    }
+    if (meRow && meRow.active === false) {
+      toast(meRow.is_guest ? 'Срок гостевого доступа истёк' : 'Учётная запись отключена');
       return logout(true);
     }
     if (meRow) {
@@ -292,7 +295,10 @@ function navUpd() {
       ${k === 'chat' && unread ? `<span class="absolute -top-1 -right-1 bg-red-500 text-white font-extrabold rounded-full px-1.5 py-0.5 text-[11px] shadow-md border border-slate-900">${unread}</span>` : ''}
     </button>
   `).join('');
+  if (typeof layoutVars === 'function') layoutVars();
 }
+window.addEventListener('resize', () => { if (typeof layoutVars === 'function') layoutVars(); });
+window.addEventListener('orientationchange', () => setTimeout(() => { if (typeof layoutVars === 'function') layoutVars(); }, 120));
 function setTab(t) {
   document.body.classList.remove('kb');
   if (document.activeElement) document.activeElement.blur();

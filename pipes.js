@@ -268,17 +268,80 @@ function cell(p, c, label, val, cls, fixed) {
 
 const tags = (p, mo) => (p.kind === 'rep' ? '<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-sky-100 text-sky-700 font-bold">' + (mo ? 'П' : 'повтор') + '</span>' : p.kind === 'repm' ? '<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 font-bold">' + (mo ? 'П' : 'повтор МПД') + '</span>' : p.kind === 'probe' && !mo ? '<span class="text-[11px] px-1.5 py-0.5 rounded-full bg-purple-100 text-purple-700 font-bold">проба</span>' : '')
   + (!mo && (p.plavka || p.party) ? `<span class="text-[11px] text-gray-500 dark:text-slate-400 truncate max-w-[40%] font-num">${p.plavka ? 'пл.' + esc(p.plavka) : ''} ${p.party ? 'п.' + esc(p.party) : ''}</span>` : '');
+const isDonePipe = p => !isTempPipe(p) && p.mpd1_val !== '-' && p.mpd2_val !== '-';
+const getVisiblePipes = () => pipes.filter(p => {
+  if (listFilter === 'bad') return isBadPipe(p);
+  if (listFilter === 'unmpd') return p.mpd1_val === '-' || p.mpd2_val === '-';
+  if (listFilter === 'bn') return isTempPipe(p);
+  return true;
+});
+const getNextMpdPipe = () => {
+  if (role() !== 'mpd' || sel.on) return null;
+  return getVisiblePipes().find(p => p.mpd1_val === '-' || p.mpd2_val === '-') || null;
+};
+
+function updateMpdNextBtn() {
+  const nb = $('mpd-next-btn');
+  if (!nb) return;
+  const np = (tab === 'list') ? getNextMpdPipe() : null;
+  const el = np ? document.querySelector(`[data-row="${np.id}"]`) : null;
+  if (!np || !el) { nb.classList.add('hidden'); return; }
+  const r = el.getBoundingClientRect();
+  const hdrEl = $('hdrbar'), navEl = $('nav');
+  const navHidden = !navEl || navEl.classList.contains('hidden') || getComputedStyle(navEl).display === 'none';
+  const topLim = (hdrEl ? Math.max(0, hdrEl.getBoundingClientRect().bottom) : 44) + 6;
+  const botLim = navHidden ? (window.innerHeight - 10) : (window.innerHeight - ((navEl.offsetHeight || 58) + 28));
+  const visible = r.bottom > topLim && r.top < botLim;
+  const bt = parseTemp(np.pipe_number);
+  const numLbl = bt ? `б/н ${bt.num}` : String(np.pipe_number || '');
+  nb.textContent = (r.top >= botLim ? '↓ ' : '↑ ') + 'Далее: ' + numLbl;
+  nb.dataset.target = np.id;
+  const selEl = $('selbar');
+  const off = sel.on ? (selEl && selEl.offsetHeight ? selEl.offsetHeight + 12 : 64) : 12;
+  nb.style.bottom = navHidden
+    ? `calc(${off}px + env(safe-area-inset-bottom,0px))`
+    : `calc(var(--nh,70px) + env(safe-area-inset-bottom,0px) + ${off}px)`;
+  nb.classList.toggle('hidden', visible);
+}
+
+function scrollToNextMpd() {
+  const np = getNextMpdPipe();
+  const el = np ? document.querySelector(`[data-row="${np.id}"]`) : null;
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('mpd-next-ping');
+  void el.offsetWidth;
+  el.classList.add('mpd-next-ping');
+  setTimeout(() => { el.classList.remove('mpd-next-ping'); updateMpdNextBtn(); }, 1400);
+}
+
 function jumpVis() {
   const j = $('jump'), near = window.innerHeight + window.scrollY >= document.body.scrollHeight - 160;
-  j.classList.toggle('hidden', !(tab === 'list' && pipes.length >= 8 && !near)); j.style.bottom = `calc(var(--nh,70px) + ${sel.on ? 64 : 14}px)`;
+  j.classList.toggle('hidden', !(tab === 'list' && pipes.length >= 8 && !near));
+  const navEl = $('nav'), selEl = $('selbar');
+  const navHidden = !navEl || navEl.classList.contains('hidden') || getComputedStyle(navEl).display === 'none';
+  const off = sel.on ? (selEl && selEl.offsetHeight ? selEl.offsetHeight + 12 : 64) : 12;
+  j.style.bottom = navHidden
+    ? `calc(${off}px + env(safe-area-inset-bottom,0px))`
+    : `calc(var(--nh,70px) + env(safe-area-inset-bottom,0px) + ${off}px)`;
+  updateMpdNextBtn();
 }
 window.addEventListener('scroll', () => { if (tab === 'list') jumpVis(); }, { passive: true });
+
 function selBar() {
+  const b = $('selbar');
+  if (!b) return;
+  if (sel.on) {
+    b.innerHTML = `<span class="font-bold whitespace-nowrap">Выбрано ${sel.ids.size}</span><button data-act="selrange" class="px-2 py-1.5 rounded-lg ${sel.range ? 'bg-blue-600' : 'bg-slate-600'}">Диапазон</button><button data-act="selbelow" class="px-2 py-1.5 rounded-lg bg-slate-600">Ниже</button><span class="flex-1"></span><button data-act="selrename" class="px-2.5 py-1.5 rounded-xl bg-blue-600 font-bold whitespace-nowrap">🔢 Номера</button><button data-act="seldel" class="px-2.5 py-1.5 rounded-xl bg-red-600 font-bold">🗑</button><button data-act="selcancel" class="px-2 py-1.5">✕</button>`;
+    b.classList.add('open');
+    b.setAttribute('aria-hidden', 'false');
+  } else {
+    b.classList.remove('open');
+    b.setAttribute('aria-hidden', 'true');
+  }
   jumpVis();
-  const b = $('selbar'); if (!sel.on) { b.classList.add('hidden'); return; } b.classList.remove('hidden');
-  b.className = 'fixed inset-x-0 z-30 bg-slate-800 text-white p-2 flex flex-wrap items-center gap-1.5 text-xs';
-  b.innerHTML = `<span class="font-bold whitespace-nowrap">Выбрано ${sel.ids.size}</span><button data-act="selrange" class="px-2 py-1.5 rounded-lg ${sel.range ? 'bg-blue-600' : 'bg-slate-600'}">Диапазон</button><button data-act="selbelow" class="px-2 py-1.5 rounded-lg bg-slate-600">Ниже</button><span class="flex-1"></span><button data-act="selrename" class="px-2.5 py-1.5 rounded-xl bg-blue-600 font-bold whitespace-nowrap">🔢 Номера</button><button data-act="seldel" class="px-2.5 py-1.5 rounded-xl bg-red-600 font-bold">🗑</button><button data-act="selcancel" class="px-2 py-1.5">✕</button>`;
 }
+
 function selToggle(id) {
   const i = pipes.findIndex(x => x.id === id), j = sel.last ? pipes.findIndex(x => x.id === sel.last) : -1;
   if (sel.range && j >= 0) { const [a, b] = i < j ? [i, j] : [j, i]; for (let k = a; k <= b; k++) sel.ids.add(pipes[k].id); }
@@ -286,41 +349,139 @@ function selToggle(id) {
   sel.last = id; selBar(); rList();
 }
 
-function rowHTML(p) {
-  const cn = cutsOf(p), bad = p.uzk_def !== 'N' || p.uzk_minus != null || cn > 0, mo = role() === 'mpd';
+function collapseRows(ids, done) {
+  const list = (ids || []).map(id => document.querySelector(`[data-row="${id}"]`)).filter(Boolean);
+  const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!list.length || reduce) { if (done) done(); return; }
+  list.forEach(el => {
+    el.style.maxHeight = el.offsetHeight + 'px';
+    el.style.overflow = 'hidden';
+    void el.offsetHeight;
+    el.classList.add('row-removing');
+  });
+  setTimeout(() => { if (done) done(); }, 230);
+}
+
+function rowHTML(p, nextMpdId) {
+  const cn = cutsOf(p), bad = isBadPipe(p), done = isDonePipe(p), mo = role() === 'mpd';
+  const unsent = !!((typeof q !== 'undefined' && q[p.id]) || (typeof inFlight !== 'undefined' && inFlight.has(p.id)));
+  const isNext = mo && !sel.on && nextMpdId && p.id === nextMpdId;
   let b = '';
-  if (!mo && cols.uzk) b += cell(p, 'uzk', 'УЗК', uLab(p), p.uzk_def === 'N' ? MC.N : MC[RA]);
-  if (!mo && cols.minus) b += cell(p, 'minus', 'Минус', mnLab(p), p.uzk_minus == null ? MC.N : 'bg-amber-400 text-slate-900');
-  if (cols.mpd) b += ['1', '2'].map(n => { const v = mLab(p['mpd' + n + '_val']); return cell(p, 'mpd' + n, 'МПД ' + n, v, MC[v] || MC['-'], mo); }).join('');
-  if (cols.curve) b += cell(p, 'curve', 'Кривая', p.curved ? 'К' : '—', p.curved ? 'bg-fuchsia-700 text-white' : 'bg-gray-200 text-gray-700');
-  
+  if (!mo && cols.uzk) b += cell(p, 'uzk', 'УЗК', uLab(p), p.uzk_def === 'N' ? 'cell-ok' : MC[RA]);
+  if (!mo && cols.minus) b += cell(p, 'minus', 'Минус', mnLab(p), p.uzk_minus == null ? 'cell-ok' : 'bg-amber-400 text-slate-900');
+  if (cols.mpd) b += ['1', '2'].map(n => {
+    const raw = p['mpd' + n + '_val'], v = mLab(raw);
+    const cls = raw === 'N' ? 'cell-ok' : raw === '-' ? 'cell-empty' : (MC[v] || 'cell-empty');
+    return cell(p, 'mpd' + n, 'МПД ' + n, v, cls, mo);
+  }).join('');
+  if (cols.curve) b += cell(p, 'curve', 'Кривая', p.curved ? 'К' : '—', p.curved ? 'bg-fuchsia-700 text-white' : 'cell-empty');
+
   const chk = sel.on ? `<span class="text-xl leading-none mr-1">${sel.ids.has(p.id) ? '☑' : '☐'}</span>` : '';
-  const num = chk + `<span class="w-7 text-right text-xs font-bold text-slate-600 dark:text-slate-400 font-num">${p.seq}</span>
-    <span class="font-black text-xl leading-tight text-slate-900 dark:text-white font-num tracking-tight ${mo ? 'flex-none' : 'flex-1 break-all'}">${fmtPipeNum(p, mo)}</span>
-    ${tags(p, mo)}
-    ${cn && !mo ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800 font-bold border border-fuchsia-200">ЗАК' + (cn > 1 ? '×2' : '') + '</span>' : ''}
-    ${mo && bad ? '<span class="text-[11px] font-extrabold text-red-800 dark:text-red-300 px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-950 border border-red-300">БРАК</span>' : ''}
-    ${mo ? '<span class="flex-1"></span>' : ''}`;
-    
-  const at = `data-row="${p.id}" class="pipe-card p-2 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 ${bad ? 'bad-row' : 'bg-white border-l-emerald-500'}${sel.ids.has(p.id) ? ' ring-2 ring-blue-500' : ''}" ${flashStyle(p)}`;
-  
-  return mo ? `<div ${at}><div class="flex items-center gap-2">${num}${b}</div></div>`
+  const dot = unsent ? '<span class="unsent-dot" title="Не отправлено на сервер" aria-label="Не отправлено"></span>' : '';
+  const doneB = done ? '<span class="done-badge" title="УЗК и оба МПД готовы" aria-label="Готово">✓</span>' : '';
+  const nextTag = isNext ? '<span class="mpd-next-tag">далее</span>' : '';
+  const num = chk + `<span class="w-7 text-right text-xs font-bold text-slate-600 dark:text-slate-400 font-num">${p.seq}</span>`
+    + dot
+    + `<span class="font-black text-xl leading-tight text-slate-900 dark:text-white font-num tracking-tight ${mo ? 'flex-none' : 'flex-1 break-all'}">${fmtPipeNum(p, mo)}</span>`
+    + doneB
+    + tags(p, mo)
+    + nextTag
+    + (cn && !mo ? '<span class="text-[11px] px-2 py-0.5 rounded-full bg-fuchsia-100 text-fuchsia-800 font-bold border border-fuchsia-200">ЗАК' + (cn > 1 ? '×2' : '') + '</span>' : '')
+    + (mo && bad ? '<span class="text-[11px] font-extrabold text-red-800 dark:text-red-300 px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-950 border border-red-300">БРАК</span>' : '')
+    + (mo ? '<span class="flex-1"></span>' : '');
+
+  const rowCls = bad ? 'bad-row' : (done ? 'bg-white done-row' : 'bg-white');
+  const at = `data-row="${p.id}" class="pipe-card p-2 rounded-2xl shadow-sm border border-slate-200/80 dark:border-slate-800 ${rowCls}${isNext ? ' mpd-next' : ''}${sel.ids.has(p.id) ? ' ring-2 ring-blue-500' : ''}" ${flashStyle(p)}`;
+
+  return mo ? `<div ${at}><div class="flex items-center gap-1.5">${num}${b}</div></div>`
     : `<div ${at}><div data-edit="${p.id}" class="flex items-center gap-2 py-0.5 mb-1.5">${num}</div>${b ? `<div class="flex gap-1.5">${b}</div>` : ''}</div>`;
 }
 
+function refreshListMeta() {
+  if (tab !== 'list') return;
+  const totalCnt = pipes.length;
+  const badCnt = pipes.filter(isBadPipe).length;
+  const unmpdCnt = pipes.filter(p => p.mpd1_val === '-' || p.mpd2_val === '-').length;
+  const doneOkCnt = pipes.filter(p => !isBadPipe(p) && isDonePipe(p)).length;
+  const bnCount = tempBatches().reduce((a, b) => a + b.items.length, 0);
+
+  const setT = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+  setT('flt-cnt-all', totalCnt);
+  setT('flt-cnt-bad', badCnt);
+  setT('flt-cnt-unmpd', unmpdCnt);
+  setT('flt-cnt-bn', bnCount);
+
+  const okBar = $('shift-prog-ok'), badBar = $('shift-prog-bad'), progWrap = $('shift-prog');
+  const okPct = totalCnt ? (doneOkCnt * 100 / totalCnt) : 0;
+  const badPct = totalCnt ? (badCnt * 100 / totalCnt) : 0;
+  if (okBar && badBar) {
+    okBar.style.width = okPct + '%';
+    badBar.style.width = badPct + '%';
+  }
+  if (progWrap) {
+    progWrap.setAttribute('aria-valuenow', String(Math.round(okPct + badPct)));
+    progWrap.title = `Готово (годных): ${doneOkCnt} · Брак: ${badCnt} · Всего: ${totalCnt}`;
+  }
+
+  // Переносим подсветку следующей неотмеченной трубы на МПД без полной перерисовки
+  const nextP = getNextMpdPipe();
+  const nextId = nextP ? nextP.id : null;
+  document.querySelectorAll('#v-list .pipe-card.mpd-next').forEach(el => {
+    if (el.dataset.row !== nextId) {
+      el.classList.remove('mpd-next', 'mpd-next-ping');
+      const tg = el.querySelector('.mpd-next-tag');
+      if (tg) tg.remove();
+    }
+  });
+  if (nextId) {
+    const el = document.querySelector(`[data-row="${nextId}"]`);
+    if (el && !el.classList.contains('mpd-next')) {
+      el.classList.add('mpd-next');
+      const rowFlex = el.firstElementChild;
+      const spacer = rowFlex ? rowFlex.querySelector('span.flex-1') : null;
+      if (rowFlex && !el.querySelector('.mpd-next-tag')) {
+        const tg = document.createElement('span');
+        tg.className = 'mpd-next-tag';
+        tg.textContent = 'далее';
+        if (spacer) rowFlex.insertBefore(tg, spacer);
+        else rowFlex.appendChild(tg);
+      }
+    }
+  }
+  updateMpdNextBtn();
+}
+
 function rList() {
-  const uzkSw = role() === 'uzk' ? `<div class="flex gap-1 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl mb-2">${[['input', '✏️ 1-й оператор (ввод)'], ['view', '👁 2-й оператор (просмотр)']].map(([k, n]) => `<button data-act="uzkmode" data-v="${k}" class="flex-1 py-1.5 rounded-lg text-sm transition-all ${(viewOnly() ? 'view' : 'input') === k ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${n}</button>`).join('')}</div>` : '';
-  
+  const uzkSw = role() === 'uzk' ? `<div class="flex gap-1 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl mb-1.5">${[['input', '✏️ 1-й оператор (ввод)'], ['view', '👁 2-й оператор (просмотр)']].map(([k, n]) => `<button data-act="uzkmode" data-v="${k}" class="flex-1 py-1.5 rounded-lg text-sm transition-all ${(viewOnly() ? 'view' : 'input') === k ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${n}</button>`).join('')}</div>` : '';
+
   const bs = tempBatches(), bnCount = bs.reduce((a, b) => a + b.items.length, 0);
   if (listFilter === 'bn' && !bnCount) listFilter = 'all';
 
-  const filters = [['all', 'Все'], ['bad', '🔴 Брак'], ['unmpd', '⏳ Без МПД']];
-  if (bnCount > 0) filters.push(['bn', `⏳ БН (${bnCount})`]);
+  const totalCnt = pipes.length;
+  const badCnt = pipes.filter(isBadPipe).length;
+  const unmpdCnt = pipes.filter(p => p.mpd1_val === '-' || p.mpd2_val === '-').length;
+  const doneOkCnt = pipes.filter(p => !isBadPipe(p) && isDonePipe(p)).length;
+  const okPct = totalCnt ? (doneOkCnt * 100 / totalCnt) : 0;
+  const badPct = totalCnt ? (badCnt * 100 / totalCnt) : 0;
 
-  const filterBtns = `<div class="flex gap-1 mb-2 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl text-[11px] font-semibold">
-    ${filters.map(([f, label]) => `
-      <button data-act="setfilter" data-f="${f}" class="flex-1 px-1 py-1.5 rounded-lg transition-all whitespace-nowrap ${listFilter === f ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">${label}</button>
+  const filters = [
+    ['all', 'Все', totalCnt],
+    ['bad', 'Брак', badCnt],
+    ['unmpd', 'Без МПД', unmpdCnt]
+  ];
+  if (bnCount > 0) filters.push(['bn', 'БН', bnCount]);
+
+  const filterBtns = `<div class="flex gap-1 mb-1 bg-slate-200 dark:bg-slate-800 p-1 rounded-xl text-[11px] font-semibold">
+    ${filters.map(([f, label, cnt]) => `
+      <button data-act="setfilter" data-f="${f}" class="flt-btn flex-1 px-1 py-1 rounded-lg transition-all whitespace-nowrap ${listFilter === f ? 'bg-blue-600 text-white font-bold shadow-sm' : 'text-slate-600 dark:text-slate-300'}">
+        <span class="leading-none">${label}</span>
+        <span id="flt-cnt-${f}" class="flt-cnt font-num">${cnt}</span>
+      </button>
     `).join('')}
+  </div>
+  <div id="shift-prog" class="shift-prog mb-1.5" role="progressbar" aria-valuenow="${Math.round(okPct + badPct)}" aria-valuemin="0" aria-valuemax="100" title="Готово (годных): ${doneOkCnt} · Брак: ${badCnt} · Всего: ${totalCnt}">
+    <div id="shift-prog-ok" class="shift-prog-ok" style="width:${okPct}%"></div>
+    <div id="shift-prog-bad" class="shift-prog-bad" style="width:${badPct}%"></div>
   </div>`;
 
   const bnBar = (uzkish() && !viewOnly() && !sel.on && bnCount > 0)
@@ -332,21 +493,18 @@ function rList() {
   let last = null;
   let h = shiftBar() + uzkSw + filterBtns + bnBar + (uzkish() && !viewOnly() && !sel.on && pipes.length ? '<div class="flex justify-end mb-1"><button data-act="seltoggle" class="px-3 py-1 rounded-xl bg-gray-200 dark:bg-slate-800 text-sm font-semibold">☑ Выбрать несколько</button></div>' : '');
 
-  const visiblePipes = pipes.filter(p => {
-    if (listFilter === 'bad') return isBadPipe(p);
-    if (listFilter === 'unmpd') return p.mpd1_val === '-' || p.mpd2_val === '-';
-    if (listFilter === 'bn') return isTempPipe(p);
-    return true;
-  });
+  const visiblePipes = getVisiblePipes();
+  const nextP = (role() === 'mpd' && !sel.on) ? visiblePipes.find(p => p.mpd1_val === '-' || p.mpd2_val === '-') : null;
+  const nextId = nextP ? nextP.id : null;
 
   if (!visiblePipes.length) h += '<p class="text-center text-gray-400 py-8">' + (pipes.length ? 'Нет труб по выбранному фильтру' : 'Список пуст') + '</p>';
-  
+
   visiblePipes.forEach(p => {
     if (p.sort_id !== last) {
       last = p.sort_id; const s = sortOf(p.sort_id);
       if (s) h += `<div class="text-xs text-slate-500 dark:text-slate-400 font-semibold px-1 pt-2 font-num">${esc(s.diameter)} x ${esc(s.wall)} ${esc(s.grade)}${s.plavka ? ' · пл. ' + esc(s.plavka) : ''}${s.party ? ' · парт. ' + esc(s.party) : ''}</div>`;
     }
-    h += rowHTML(p);
+    h += rowHTML(p, nextId);
   });
   if (uzkish() && !viewOnly() && pipes.length && !sel.on) h += '<button data-act="addend" class="w-full py-3 rounded-2xl bg-emerald-700 text-white font-bold shadow-lg shadow-emerald-600/30 mt-2">➕ Добавить трубы в конец списка</button>';
   $('v-list').innerHTML = h; jumpVis();
@@ -356,7 +514,10 @@ function updRow(id, rt) {
   if (tab !== 'list' || !p) return render();
   if (rt && touching) { needR = true; return; }
   const el = document.querySelector(`[data-row="${id}"]`);
-  if (!el) return render(); el.outerHTML = rowHTML(p);
+  if (!el) return render();
+  const np = getNextMpdPipe();
+  el.outerHTML = rowHTML(p, np ? np.id : null);
+  refreshListMeta();
 }
 let pt = null, lf = false, tsafe = null; const lst = $('v-list');
 const endTouch = () => { clearTimeout(pt); clearTimeout(tsafe); setTimeout(() => { touching = false; if (needR) { needR = false; render(true); } }, 150); };
