@@ -271,15 +271,14 @@ const updQueueBadge = () => {
   if (!b) return;
   if (count > 0) {
     b.textContent = `⏳ В очереди: ${count}`;
-    b.className = 'text-[11px] px-2 py-0.5 bg-amber-700 text-white rounded-lg leading-tight font-bold animate-pulse';
+    b.className = 'text-xs px-2 py-1 bg-amber-700 text-white rounded font-bold animate-pulse';
   } else if (navigator.onLine && db) {
     b.textContent = 'Онлайн';
-    b.className = 'text-[11px] px-2 py-0.5 bg-emerald-700 text-white rounded-lg leading-tight';
+    b.className = 'text-xs px-2 py-1 bg-emerald-700 text-white rounded';
   } else {
     b.textContent = 'Нет связи';
-    b.className = 'text-[11px] px-2 py-0.5 bg-red-600 text-white rounded-lg leading-tight';
+    b.className = 'text-xs px-2 py-1 bg-red-600 text-white rounded';
   }
-  if (typeof layoutVars === 'function') layoutVars();
 };
 
 async function flushPendingQ() {
@@ -414,28 +413,23 @@ function patch(id, obj, local, now) {
 
 async function flush(id) {
   const e = q[id]; if (!e) return; clearTimeout(e.t);
-
+  
   if (!navigator.onLine) {
     updQueueBadge();
-    if (typeof updRow === 'function') updRow(id);
     return;
   }
 
   delete q[id];
-  if (typeof inFlight !== 'undefined') inFlight.add(id);
   savePendingQ();
 
   const { error } = await db.from('pipes').update(e.obj).eq('id', id); lastEdit[id] = Date.now();
-  if (typeof inFlight !== 'undefined') inFlight.delete(id);
-  if (error) {
+  if (error) { 
     q[id] = e;
     savePendingQ();
-    if (typeof updRow === 'function') updRow(id);
-    toast('Не сохранилось на сервере. Данные в очереди.');
-    buzz([100, 50, 100]);
-  } else {
-    if (typeof updRow === 'function') updRow(id);
-    if (uzkish()) brakCheck(id, e);
+    toast('Не сохранилось на сервере. Данные в очереди.'); 
+    buzz([100, 50, 100]); 
+  } else if (uzkish()) {
+    brakCheck(id, e);
   }
 }
 

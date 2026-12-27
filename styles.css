@@ -327,3 +327,62 @@
   body.dark .bn-badge { border-color: #f59e0b !important; }
   body.dark input.rn-err { border-color: #ef4444 !important; }
   body.dark input.rn-warn { border-color: #f59e0b !important; }
+
+/* ===== Чипсы навигации во вкладке «Сортамент» ===== */
+.sort-chips-row {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+.sort-chips-row::-webkit-scrollbar { display: none; }
+
+.sort-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  padding: 6px 10px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
+  background-color: #e2e8f0;
+  color: #334155;
+  border: 1px solid #cbd5e1;
+  transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+.sort-chip:active { transform: scale(0.96); }
+
+body.dark .sort-chip {
+  background-color: #1e293b;
+  color: #e2e8f0;
+  border-color: #334155;
+}
+body.dark .sort-chip .font-num { color: #e2e8f0 !important; }
+
+.sort-chip.sort-chip-on,
+body.dark .sort-chip.sort-chip-on {
+  background-color: var(--ac, #2563eb);
+  border-color: var(--ac, #2563eb);
+  color: #ffffff !important;
+  box-shadow: 0 2px 8px -2px rgba(37, 99, 235, 0.45);
+}
+.sort-chip.sort-chip-on .font-num,
+body.dark .sort-chip.sort-chip-on .font-num {
+  color: #ffffff !important;
+}
+
+/* Цветные рамки предупреждений и подсказок в тёмной теме */
+body.dark .border-amber-500,
+body.dark .border-amber-500\/60,
+body.dark .border-amber-500\/80 {
+  border-color: rgba(245, 158, 11, 0.75) !important;
+}
+body.dark .border-sky-400 {
+  border-color: rgba(56, 189, 248, 0.75) !important;
+}

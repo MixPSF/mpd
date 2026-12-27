@@ -3,12 +3,19 @@ const mpdBad = v => v === H || v === V || v === 'ЗАК';
 const trub = n => n % 10 === 1 && n % 100 !== 11 ? 'труба' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'трубы' : 'труб';
 
 function mpdReport() {
-  const f = x => String(x == null ? '' : x).replace('.', ','), D = view.shift_type === 'D', start = D ? 7 : 19;
+  const f = x => sNormDec(x).replace('.', ','), D = view.shift_type === 'D', start = D ? 7 : 19;
   const LB = D ? ['07:00–11:00', '11:00–15:00', '15:00–19:00'] : ['19:00–23:00', '23:00–03:00', '03:00–07:00'];
   const hourK = iso => +new Date(iso).toLocaleString('sv-SE', { timeZone: 'Europe/Kyiv' }).slice(11, 13);
   const win = iso => iso ? Math.min(2, Math.floor(((((hourK(iso) - start) % 24) + 24) % 24) / 4)) : -1;
   const W = [0, 1, 2].map(() => ({ pass: 0, good: 0, sizes: new Map() })), T = { pass: 0, good: 0, sizes: new Map() };
-  const sz = (m, s) => { const k = [s.diameter, s.wall, s.grade].map(x => String(x || '').trim().toUpperCase()).join('|'); if (!m.has(k)) m.set(k, { label: `${f(s.diameter)}*${f(s.wall)} ${s.grade || ''}`.trim(), a: 0, b: 0, pls: new Map() }); return m.get(k); };
+  const sz = (m, s) => {
+    const k = sNormKey(s);
+    if (!m.has(k)) {
+      const g = sNormGrade(s.grade);
+      m.set(k, { label: `${f(s.diameter)}*${f(s.wall)}${g ? ' ' + g : ''}`.trim(), a: 0, b: 0, pls: new Map() });
+    }
+    return m.get(k);
+  };
   let lastPl = '';
   pipes.forEach(p => {
     const s = sortOf(p.sort_id) || {}, own = p.plavka || s.plavka || '';
@@ -86,7 +93,7 @@ function uzkBlock(s, arr) {
   const mk = arr.filter(p => p.kind === 'repm'), M = { n: mk.length, bad: mk.filter(p => mpdBad(p.mpd1_val) || mpdBad(p.mpd2_val)).length }; M.ok = M.n - M.bad;
   const totalCuts = F.cuts + R.cuts;
   return {
-    label: `${s.diameter} x ${s.wall} ${s.grade || ''}`.trim(),
+    label: `${sNormDec(s.diameter)} x ${sNormDec(s.wall)}${sNormGrade(s.grade) ? ' ' + sNormGrade(s.grade) : ''}`.trim(),
     tol: s.tol == null ? 12.5 : s.tol,
     cut: totalCuts > 0,
     F, R, final, M,
@@ -99,7 +106,12 @@ function uzkBlock(s, arr) {
 
 function uzkBlocks(arr, info) {
   const g = new Map();
-  arr.forEach(p => { const s = info(p) || {}, k = [s.diameter, s.wall, s.grade].map(x => String(x || '').trim().toUpperCase()).join('|'); if (!g.has(k)) g.set(k, { s, arr: [] }); g.get(k).arr.push(p); });
+  arr.forEach(p => {
+    const s = info(p) || {}, k = sNormKey(s);
+    if (!g.has(k)) g.set(k, { s, arr: [] });
+    else if (g.get(k).s.tol == null && s.tol != null) g.get(k).s = Object.assign({}, g.get(k).s, { tol: s.tol });
+    g.get(k).arr.push(p);
+  });
   return [...g.values()].map(x => uzkBlock(x.s, x.arr));
 }
 
@@ -234,7 +246,7 @@ function rArchDet(v) {
   const mr = (n, p) => `<div>МПД ${n}: <b>${esc(mLab(p['mpd' + n + '_val']))}</b> <span class="text-gray-500 dark:text-slate-400">— ${esc(p['mpd' + n + '_by'] || '—')} ${hhmm(p['mpd' + n + '_at'])}</span></div>`;
   v.innerHTML = `<div class="flex gap-2">${mb('aback', '‹ Назад', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !py-2 !text-base')}${mb('ashare', 'Отчёт', 'bg-blue-600 text-white !py-2 !text-base')}${mb('ashareimg', '📷', 'bg-emerald-700 text-white !py-2 !text-base')}${role() === 'admin' ? mb('admshift', '🗑', 'bg-red-600 text-white !py-2 !text-base') : ''}</div><div class="font-bold px-1">${sTitle(sh)}</div>
     <input id="a-q" placeholder="Поиск: номер трубы или имя" value="${esc(arch.q)}" class="w-full border-2 p-2 rounded-xl font-num">` +
-    f.map(p => { const s = p.sortaments || {}; return `<div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200/80 dark:border-slate-800 text-sm"><div class="flex justify-between"><b class="font-num text-base">${p.seq}. ${esc(p.pipe_number)}${isTempPipe(p) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-bold">б/н</span>' : ''}</b><span class="text-gray-500 dark:text-slate-400 font-num">${esc((p.plavka || s.plavka) ? 'пл. ' + (p.plavka || s.plavka) : '')}${p.party ? ' п.' + esc(p.party) : ''}${p.kind ? ' · ' + ({ rep: 'повтор', probe: 'проба', repm: 'повтор МПД' }[p.kind]) : ''} ${esc(s.diameter || '')}x${esc(s.wall || '')}</span></div>
+    f.map(p => { const s = p.sortaments || {}, sd = sNormDec(s.diameter), sw = sNormDec(s.wall), szTxt = (sd || sw) ? `${sd}×${sw}` : ''; return `<div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200/80 dark:border-slate-800 text-sm"><div class="flex justify-between"><b class="font-num text-base">${p.seq}. ${esc(p.pipe_number)}${isTempPipe(p) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-bold">б/н</span>' : ''}</b><span class="text-gray-500 dark:text-slate-400 font-num">${esc((p.plavka || s.plavka) ? 'пл. ' + (p.plavka || s.plavka) : '')}${p.party ? ' п.' + esc(p.party) : ''}${p.kind ? ' · ' + ({ rep: 'повтор', probe: 'проба', repm: 'повтор МПД' }[p.kind]) : ''} ${esc(szTxt)}</span></div>
       <div>УЗК: <b>${esc(uLab(p))}</b>${p.uzk_minus != null ? ' · <b>' + esc(isOtk() ? 'S-' : 'S- ' + p.uzk_minus) + '</b>' : ''} <span class="text-gray-500 dark:text-slate-400">— ${esc(p.uzk_by || p.added_by || '—')} ${hhmm(p.uzk_at)}</span></div>${mr(1, p)}${mr(2, p)}</div>`; }).join('');
 }
 document.addEventListener('input', e => { if (e.target.id === 'a-q') { arch.q = e.target.value; const pos = e.target.selectionStart; rArchDet($('v-arch')); const n = $('a-q'); n.focus(); n.setSelectionRange(pos, pos); } });
