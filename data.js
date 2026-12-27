@@ -1,3 +1,21 @@
+// ===== Нормализация сортамента (совместимо с pipes.js и порядком загрузки) =====
+const _CYR_LAT_MAP = { 'А': 'A', 'В': 'B', 'С': 'C', 'Е': 'E', 'Н': 'H', 'К': 'K', 'М': 'M', 'О': 'O', 'Р': 'P', 'Т': 'T', 'Х': 'X', 'І': 'I' };
+const sNormDec = v => {
+  if (typeof normDec === 'function') return normDec(v);
+  const s = String(v == null ? '' : v).trim().replace(/\s+/g, '').replace(/,/g, '.');
+  if (!s) return '';
+  if (/^-?\d+(\.\d+)?$/.test(s)) {
+    const n = parseFloat(s);
+    if (Number.isFinite(n)) return String(Number(n.toFixed(3)));
+  }
+  return s.toUpperCase();
+};
+const sNormGrade = v => {
+  if (typeof normGrade === 'function') return normGrade(v);
+  return String(v == null ? '' : v).trim().replace(/\s+/g, '').toUpperCase().replace(/[АВСЕНКМОРТХІ]/g, c => _CYR_LAT_MAP[c] || c);
+};
+const sNormKey = s => s ? [sNormDec(s.diameter), sNormDec(s.wall), sNormGrade(s.grade)].join('|') : '';
+
 // ===== Локальный кэш отсортов в IndexedDB =====
 const IDB_NAME = 'PipeCacheDB', IDB_VER = 1, STORE_NAME = 'bad_pipes';
 let idb = null;
@@ -27,9 +45,9 @@ async function saveBadPipesToCache(list) {
     store.put({
       id: p.id,
       pipe_number: String(p.pipe_number || '').trim().toUpperCase(),
-      diameter: String(p.diameter || '').trim(),
-      wall: String(p.wall || '').trim(),
-      grade: String(p.grade || '').trim().toUpperCase(),
+      diameter: sNormDec(p.diameter),
+      wall: sNormDec(p.wall),
+      grade: sNormGrade(p.grade),
       plavka: p.plavka || '',
       party: p.party || '',
       shift_date: p.shift_date || '',
@@ -47,7 +65,12 @@ async function searchBadPipeCache(num, d, w, g) {
     const req = index.getAll(num.trim().toUpperCase());
     req.onsuccess = () => {
       const matches = req.result || [];
-      const match = matches.find(p => p.diameter === d && p.wall === w && p.grade === g);
+      const nd = sNormDec(d), nw = sNormDec(w), ng = sNormGrade(g);
+      const match = matches.find(p =>
+        sNormDec(p.diameter) === nd &&
+        sNormDec(p.wall) === nw &&
+        sNormGrade(p.grade) === ng
+      );
       resolve(match || null);
     };
     req.onerror = () => resolve(null);
@@ -68,9 +91,9 @@ async function syncArchiveCache() {
       const bads = data.filter(p => isBadPipe(p) && !isTempPipe(p)).map(p => ({
         id: p.id,
         pipe_number: p.pipe_number,
-        diameter: String(p.sortaments?.diameter || '').trim(),
-        wall: String(p.sortaments?.wall || '').trim(),
-        grade: String(p.sortaments?.grade || '').trim().toUpperCase(),
+        diameter: sNormDec(p.sortaments?.diameter),
+        wall: sNormDec(p.sortaments?.wall),
+        grade: sNormGrade(p.sortaments?.grade),
         plavka: p.plavka || p.sortaments?.plavka || '',
         party: p.party || p.sortaments?.party || '',
         shift_date: p.shifts?.shift_date || '',
@@ -101,19 +124,12 @@ async function lookupAdjacentPipeGlobal(pipeNum, sortId) {
   ];
 
   const s = sortId ? sortOf(sortId) : null;
-  const d = s ? String(s.diameter || '').trim() : '';
-  const w = s ? String(s.wall || '').trim() : '';
-  const g = s ? String(s.grade || '').trim().toUpperCase() : '';
+  const sk = s ? sNormKey(s) : '';
 
   // 1. Поиск среди труб текущей смены
   const localMatches = pipes.slice().reverse().filter(p => {
     if (!adjNums.includes(p.pipe_number.trim().toUpperCase())) return false;
-    if (s) {
-      const ps = sortOf(p.sort_id) || {};
-      return String(ps.diameter || '').trim() === d &&
-             String(ps.wall || '').trim() === w &&
-             String(ps.grade || '').trim().toUpperCase() === g;
-    }
+    if (s) return sNormKey(sortOf(p.sort_id)) === sk;
     return true;
   });
 
@@ -136,29 +152,26 @@ async function lookupAdjacentPipeGlobal(pipeNum, sortId) {
   // 2. Запрос в Supabase
   if (!db || !navigator.onLine) return null;
   try {
-    let query = db
+    const query = db
       .from('pipes')
       .select('plavka, party, sort_id, pipe_number, sortaments!inner(diameter, wall, grade, plavka, party)')
       .in('pipe_number', adjNums);
 
-    if (s) {
-      query = query
-        .eq('sortaments.diameter', d)
-        .eq('sortaments.wall', w)
-        .eq('sortaments.grade', g);
-    }
-
     const { data } = await query
       .order('created_at', { ascending: false })
-      .limit(10);
+      .limit(50);
 
-    if (data && data.length) {
-      data.sort((a, b) => {
+    const matched = s
+      ? (data || []).filter(p => sNormKey(p.sortaments) === sk)
+      : (data || []);
+
+    if (matched.length) {
+      matched.sort((a, b) => {
         const numA = parseInt((a.pipe_number.match(/\d+$/) || [0])[0], 10);
         const numB = parseInt((b.pipe_number.match(/\d+$/) || [0])[0], 10);
         return Math.abs(numA - val) - Math.abs(numB - val);
       });
-      const p = data[0];
+      const p = matched[0];
       const ms = p.sortaments || {};
       return {
         plavka: p.plavka || ms.plavka || '',
@@ -186,18 +199,16 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId, isProbe = false) {
   const s = sortOf(sortId);
   if (!s) return null;
 
-  const d = String(s.diameter || '').trim();
-  const w = String(s.wall || '').trim();
-  const g = String(s.grade || '').trim().toUpperCase();
+  const d = sNormDec(s.diameter);
+  const w = sNormDec(s.wall);
+  const g = sNormGrade(s.grade);
+  const sk = sNormKey(s);
 
   // Поиск в текущей смене среди брака
   const localMatch = pipes.slice().reverse().find(p => {
     if (p.pipe_number.trim().toUpperCase() !== num) return false;
     if (!isBadPipe(p)) return false;
-    const ps = sortOf(p.sort_id) || {};
-    return String(ps.diameter || '').trim() === d &&
-           String(ps.wall || '').trim() === w &&
-           String(ps.grade || '').trim().toUpperCase() === g;
+    return sNormKey(sortOf(p.sort_id)) === sk;
   });
 
   if (localMatch) {
@@ -230,16 +241,10 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId, isProbe = false) {
         .ilike('pipe_number', num)
         .gte('shifts.shift_date', limitDate)
         .order('created_at', { ascending: false })
-        .limit(20);
+        .limit(40);
 
       if (data && data.length) {
-        const match = data.find(p => {
-          const ps = p.sortaments || {};
-          return String(ps.diameter || '').trim() === d &&
-                 String(ps.wall || '').trim() === w &&
-                 String(ps.grade || '').trim().toUpperCase() === g &&
-                 isBadPipe(p);
-        });
+        const match = data.find(p => sNormKey(p.sortaments) === sk && isBadPipe(p));
 
         if (match) {
           const ms = match.sortaments || {};
@@ -261,7 +266,7 @@ async function lookupPrimaryPipeGlobal(pipeNum, sortId, isProbe = false) {
 const savePendingQ = () => {
   const raw = {};
   Object.keys(q).forEach(id => { raw[id] = { obj: q[id].obj, old: q[id].old }; });
-  localStorage.setItem('pending_q', JSON.stringify(raw));
+  try { localStorage.setItem('pending_q', JSON.stringify(raw)); } catch (e) {}
   updQueueBadge();
 };
 
@@ -271,19 +276,21 @@ const updQueueBadge = () => {
   if (!b) return;
   if (count > 0) {
     b.textContent = `⏳ В очереди: ${count}`;
-    b.className = 'text-xs px-2 py-1 bg-amber-700 text-white rounded font-bold animate-pulse';
+    b.className = 'text-[11px] px-2 py-0.5 bg-amber-700 text-white rounded-lg leading-tight font-bold animate-pulse';
   } else if (navigator.onLine && db) {
     b.textContent = 'Онлайн';
-    b.className = 'text-xs px-2 py-1 bg-emerald-700 text-white rounded';
+    b.className = 'text-[11px] px-2 py-0.5 bg-emerald-700 text-white rounded-lg leading-tight';
   } else {
     b.textContent = 'Нет связи';
-    b.className = 'text-xs px-2 py-1 bg-red-600 text-white rounded';
+    b.className = 'text-[11px] px-2 py-0.5 bg-red-600 text-white rounded-lg leading-tight';
   }
+  if (typeof layoutVars === 'function') layoutVars();
 };
 
 async function flushPendingQ() {
   if (!db || !navigator.onLine) return;
-  const raw = JSON.parse(localStorage.getItem('pending_q') || '{}');
+  let raw = {};
+  try { raw = JSON.parse(localStorage.getItem('pending_q') || '{}') || {}; } catch (e) { raw = {}; }
   const ids = Object.keys(raw);
   if (!ids.length) return;
 
@@ -298,7 +305,7 @@ async function flushPendingQ() {
     }
   }
 
-  localStorage.setItem('pending_q', JSON.stringify(raw));
+  try { localStorage.setItem('pending_q', JSON.stringify(raw)); } catch (e) {}
   updQueueBadge();
   if (successCount > 0) {
     toast(`Офлайн-данные отправлены (${successCount} шт.)`);
@@ -335,9 +342,9 @@ async function fetchAll() {
       return {
         id: p.id,
         pipe_number: p.pipe_number,
-        diameter: String(s.diameter || '').trim(),
-        wall: String(s.wall || '').trim(),
-        grade: String(s.grade || '').trim().toUpperCase(),
+        diameter: sNormDec(s.diameter),
+        wall: sNormDec(s.wall),
+        grade: sNormGrade(s.grade),
         plavka: p.plavka || s.plavka || '',
         party: p.party || s.party || '',
         shift_date: view?.shift_date || '',
@@ -371,7 +378,8 @@ function startRT() {
       if (!view) return;
       if (p.eventType === 'DELETE') { sorts = sorts.filter(x => x.id !== p.old.id); pipes = pipes.filter(x => x.sort_id !== p.old.id); }
       else if (p.new.shift_id === view.id) up(sorts, p.new);
-      render();
+      if (tab === 'sort' && document.activeElement?.id === 'sort-q' && typeof rSortListOnly === 'function') rSortListOnly();
+      else render();
     })
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, p => {
       if (msgs.some(m => m.id === p.new.id)) return; msgs.push(p.new);
@@ -413,23 +421,30 @@ function patch(id, obj, local, now) {
 
 async function flush(id) {
   const e = q[id]; if (!e) return; clearTimeout(e.t);
-  
+
   if (!navigator.onLine) {
     updQueueBadge();
+    if (typeof updRow === 'function') updRow(id);
     return;
   }
 
   delete q[id];
+  if (typeof inFlight !== 'undefined') inFlight.add(id);
   savePendingQ();
 
   const { error } = await db.from('pipes').update(e.obj).eq('id', id); lastEdit[id] = Date.now();
-  if (error) { 
-    q[id] = e;
+  if (typeof inFlight !== 'undefined') inFlight.delete(id);
+  if (error) {
+    q[id] = q[id]
+      ? { obj: Object.assign({}, e.obj, q[id].obj), old: Object.assign({}, q[id].old, e.old), t: q[id].t }
+      : e;
     savePendingQ();
-    toast('Не сохранилось на сервере. Данные в очереди.'); 
-    buzz([100, 50, 100]); 
-  } else if (uzkish()) {
-    brakCheck(id, e);
+    if (typeof updRow === 'function') updRow(id);
+    toast('Не сохранилось на сервере. Данные в очереди.');
+    buzz([100, 50, 100]);
+  } else {
+    if (typeof updRow === 'function') updRow(id);
+    if (uzkish()) brakCheck(id, e);
   }
 }
 
