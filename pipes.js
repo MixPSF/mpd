@@ -435,6 +435,7 @@ const sLabel = s => `${s.diameter} x ${s.wall} ${s.grade || ''}${s.plavka ? ' ·
 function rSort() {
   const next = pipes.reduce((m, p) => Math.max(m, p.seq), 0) + 1;
   let h = shiftBar() + mb('sortform', '+ Добавить трубы / сортамент', 'bg-blue-600 text-white', `data-next="${next}"`);
+  if (typeof etalonsBtnHTML === 'function') h += etalonsBtnHTML();
   sorts.forEach(s => {
     const ps = pipes.filter(p => p.sort_id === s.id);
     h += `<div class="bg-white rounded-2xl p-4 shadow-sm flex justify-between items-center gap-2 border border-slate-200/80 dark:border-slate-800"><div class="text-sm"><div class="font-bold font-num">${esc(sLabel(s))}</div>

@@ -5,6 +5,7 @@ document.addEventListener('click', async e => {
   switch (d.act) {
     case 'ws': { const { data, error } = await db.rpc('ws_join', { p_pass: $('w-pass').value }); if (error) return toast(error.message); if (data === 'none') return startWs(); if (data === 'wrong') return toast('Неверный пароль цеха'); ses = { ws: true }; saveS(); return toUsers(); }
     case 'users': return toUsers();
+    case 'etalons': return typeof openEtalons === 'function' ? openEtalons() : toast('Модуль эталонов не загружен');
     case 'jdown': return window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
     case 'addend': { const last = pipes[pipes.length - 1]; if (!last) return; return insModal(last.id, { kind: last.kind || '' }); }
     case 'seltoggle': sel.on = true; sel.ids.clear(); sel.last = null; sel.range = false; selBar(); return rList();
