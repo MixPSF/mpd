@@ -31,8 +31,11 @@ function mpdReport() {
       const ok = !mpdBad(ends[0].v) && !mpdBad(ends[1].v);
       T.pass++;
       if (ok) T.good++;
-      if (ends[0].at && ends[1].at) {
-        const wi = win(new Date(ends[0].at) > new Date(ends[1].at) ? ends[0].at : ends[1].at);
+      const lastAt = ends[0].at && ends[1].at
+        ? (new Date(ends[0].at) > new Date(ends[1].at) ? ends[0].at : ends[1].at)
+        : (ends[0].at || ends[1].at);
+      const wi = win(lastAt);
+      if (wi >= 0) {
         W[wi].pass++;
         if (ok) W[wi].good++;
       }
@@ -209,45 +212,135 @@ async function share(t, copyOnly) {
 
 // ===== Архив =====
 const pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : 0;
-function readArch() { if ($('a-from')) { arch.from = $('a-from').value; arch.to = $('a-to').value; arch.pl = $('a-pl').value.trim(); if ($('a-sort')) arch.sort = $('a-sort').value; } }
-async function archLoad() {
-  readArch(); const { data, error } = await db.rpc('archive_stats', { p_from: arch.from, p_to: arch.to, p_plavka: arch.pl });
-  if (error) return toast(error.message); arch.rows = (data || []).filter(r => !live(r.shift_date, r.shift_type)); arch.det = null; rArch();
+const archChipCls = on =>
+  'min-h-[42px] px-2 py-2 rounded-xl text-sm flex items-center justify-center whitespace-nowrap select-none transition-colors active:scale-95 ' +
+  (on
+    ? 'bg-blue-600 text-white font-bold shadow-sm'
+    : 'bg-gray-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold');
+
+function readArch() {
+  if ($('a-from')) {
+    arch.from = $('a-from').value;
+    arch.to = $('a-to').value;
+    arch.pl = $('a-pl').value.trim();
+    if ($('a-sort')) arch.sort = $('a-sort').value;
+  }
 }
+
+function updArchChips() {
+  const v = $('v-arch');
+  if (!v) return;
+  v.querySelectorAll('[data-act="af"]').forEach(btn => {
+    const on = arch[btn.dataset.k] === btn.dataset.v;
+    btn.className = archChipCls(on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+}
+
+async function archLoad() {
+  if (role() !== 'admin' && ses.is_guest) return toast('Архив недоступен');
+  readArch();
+  const isAdm = role() === 'admin';
+  const base = { p_from: arch.from, p_to: arch.to, p_plavka: arch.pl };
+  let { data, error } = await db.rpc('archive_stats', Object.assign({}, base, {
+    p_user_id: isAdm ? null : (ses.uid || null),
+    p_admin_token: isAdm ? (ses.adm || null) : null
+  }));
+  if (error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message || ''))) {
+    ({ data, error } = await db.rpc('archive_stats', base));
+  }
+  if (error) return toast(error.message);
+  arch.rows = (data || []).filter(r => !live(r.shift_date, r.shift_type));
+  arch.det = null;
+  rArch();
+}
+
+function rArchResults() {
+  const box = $('a-res');
+  if (!box) return;
+  if (!arch.rows) {
+    box.innerHTML = '<p class="text-center text-gray-400 py-4">Задайте фильтры и нажмите «Показать»</p>';
+    return;
+  }
+  let rows = arch.rows.filter(r =>
+    (!arch.letter || letter(r.shift_date, r.shift_type) === arch.letter) &&
+    (!arch.type || r.shift_type === arch.type)
+  );
+  if (arch.sort === 'total') rows = rows.slice().sort((a, b) => b.total - a.total);
+  else if (arch.sort === 'pct') rows = rows.slice().sort((a, b) => pct(b.bad, b.total) - pct(a.bad, a.total));
+  const g = {};
+  rows.forEach(r => {
+    const l = letter(r.shift_date, r.shift_type);
+    const x = g[l] = g[l] || { n: 0, t: 0, b: 0, z: 0 };
+    x.n++; x.t += r.total; x.b += r.bad; x.z += r.zak;
+  });
+  const ks = Object.keys(g).sort();
+  const mt = Math.max(...ks.map(k => g[k].t), 0);
+  const mp = Math.max(...ks.map(k => pct(g[k].b, g[k].t)), 0);
+  let h = ks.length
+    ? `<div class="bg-white rounded-2xl p-4 shadow-sm overflow-x-auto border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-1">Сравнение смен (бригад)</h3><table class="w-full text-sm text-center"><tr class="text-gray-500 dark:text-slate-400 text-xs"><td>Смена</td><td>Смен</td><td>Подано</td><td>Брак</td><td>%</td><td>ЗАК</td></tr>` +
+      ks.map(k => {
+        const x = g[k], p = pct(x.b, x.t);
+        return `<tr class="border-t"><td class="font-black">${k}</td><td>${x.n}</td><td class="font-num">${x.t}${x.t === mt && ks.length > 1 ? ' 🏆' : ''}</td><td class="font-num">${x.b}</td><td class="font-num">${p}${p === mp && mp > 0 && ks.length > 1 ? ' ⚠️' : ''}</td><td class="font-num">${x.z}</td></tr>`;
+      }).join('') +
+      '</table><div class="text-xs text-gray-500 dark:text-slate-400 mt-1">🏆 больше всего подано · ⚠️ выше % брака (УЗК: отсорт + минус)</div></div>'
+    : '';
+  h += rows.map(r => `<button type="button" data-act="aopen" data-id="${r.shift_id}" data-d="${r.shift_date}" data-t="${r.shift_type}" class="w-full text-left bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><div class="font-bold">${sTitle(r)}</div><div class="text-sm text-gray-600 dark:text-slate-300 font-num">подано ${r.total} · брак ${r.bad} (${pct(r.bad, r.total)}%) · S- ${r.minus} · ЗАК ${r.zak}</div></button>`).join('') || '<p class="text-center text-gray-400 py-4">Нет смен по фильтру</p>';
+  box.innerHTML = h;
+}
+
 function rArch() {
   const v = $('v-arch');
   if (arch.det) return rArchDet(v);
-  const chip = (k, val, txt) => `<button data-act="af" data-k="${k}" data-v="${val}" class="px-3 py-1 rounded-full text-sm font-medium ${arch[k] === val ? 'bg-blue-600 text-white font-bold' : 'bg-gray-200 dark:bg-slate-700'}">${txt}</button>`;
-  let h = `<div class="bg-white rounded-2xl p-4 shadow-sm space-y-2 border border-slate-200/80 dark:border-slate-800"><div class="grid grid-cols-2 gap-2"><input id="a-from" type="date" value="${arch.from}" class="border-2 p-2 rounded-xl font-num"><input id="a-to" type="date" value="${arch.to}" class="border-2 p-2 rounded-xl font-num"></div>
-    <input id="a-pl" placeholder="Плавка (часть номера)" value="${esc(arch.pl)}" class="w-full border-2 p-2 rounded-xl font-num">
-    <div class="flex flex-wrap gap-1 items-center"><span class="text-xs text-gray-500 dark:text-slate-400">Смена:</span>${chip('letter', '', 'Все')}${BR.slice().sort().map(l => chip('letter', l, l)).join('')}</div>
-    <div class="flex flex-wrap gap-1 items-center"><span class="text-xs text-gray-500 dark:text-slate-400">Время:</span>${chip('type', '', 'Все')}${chip('type', 'D', '☀️ День')}${chip('type', 'N', '🌙 Ночь')}</div>
-    <div class="flex gap-2"><select id="a-sort" class="flex-1 border-2 p-2 rounded-xl font-num"><option value="date">Сортировка: по дате</option><option value="total">по количеству подано</option><option value="pct">по % брака</option></select></div>
-    ${mb('aload', 'Показать', 'bg-blue-600 text-white')}</div>`;
-  if (arch.rows) {
-    let rows = arch.rows.filter(r => (!arch.letter || letter(r.shift_date, r.shift_type) === arch.letter) && (!arch.type || r.shift_type === arch.type));
-    if (arch.sort === 'total') rows = rows.slice().sort((a, b) => b.total - a.total); else if (arch.sort === 'pct') rows = rows.slice().sort((a, b) => pct(b.bad, b.total) - pct(a.bad, a.total));
-    const g = {}; rows.forEach(r => { const l = letter(r.shift_date, r.shift_type), x = g[l] = g[l] || { n: 0, t: 0, b: 0, z: 0 }; x.n++; x.t += r.total; x.b += r.bad; x.z += r.zak; });
-    const ks = Object.keys(g).sort(), mt = Math.max(...ks.map(k => g[k].t), 0), mp = Math.max(...ks.map(k => pct(g[k].b, g[k].t)), 0);
-    h += ks.length ? `<div class="bg-white rounded-2xl p-4 shadow-sm overflow-x-auto border border-slate-200/80 dark:border-slate-800"><h3 class="font-bold mb-1">Сравнение смен (бригад)</h3><table class="w-full text-sm text-center"><tr class="text-gray-500 dark:text-slate-400 text-xs"><td>Смена</td><td>Смен</td><td>Подано</td><td>Брак</td><td>%</td><td>ЗАК</td></tr>` +
-      ks.map(k => { const x = g[k], p = pct(x.b, x.t); return `<tr class="border-t"><td class="font-black">${k}</td><td>${x.n}</td><td class="font-num">${x.t}${x.t === mt && ks.length > 1 ? ' 🏆' : ''}</td><td class="font-num">${x.b}</td><td class="font-num">${p}${p === mp && mp > 0 && ks.length > 1 ? ' ⚠️' : ''}</td><td class="font-num">${x.z}</td></tr>`; }).join('') + '</table><div class="text-xs text-gray-500 dark:text-slate-400 mt-1">🏆 больше всего подано · ⚠️ выше % брака (УЗК: отсорт + минус)</div></div>' : '';
-    h += rows.map(r => `<button data-act="aopen" data-id="${r.shift_id}" data-d="${r.shift_date}" data-t="${r.shift_type}" class="w-full text-left bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800"><div class="font-bold">${sTitle(r)}</div><div class="text-sm text-gray-600 dark:text-slate-300 font-num">подано ${r.total} · брак ${r.bad} (${pct(r.bad, r.total)}%) · S- ${r.minus} · ЗАК ${r.zak}</div></button>`).join('') || '<p class="text-center text-gray-400 py-4">Нет смен по фильтру</p>';
-  } else h += '<p class="text-center text-gray-400 py-4">Задайте фильтры и нажмите «Показать»</p>';
-  v.innerHTML = h; if ($('a-sort')) $('a-sort').value = arch.sort;
+  if (!$('a-res')) {
+    const chip = (k, val, txt) => `<button type="button" data-act="af" data-k="${k}" data-v="${val}" aria-pressed="${arch[k] === val ? 'true' : 'false'}" class="${archChipCls(arch[k] === val)}">${txt}</button>`;
+    v.innerHTML = `<div class="bg-white rounded-2xl p-4 shadow-sm space-y-3 border border-slate-200/80 dark:border-slate-800">` +
+      `<div class="grid grid-cols-2 gap-2"><input id="a-from" type="date" value="${arch.from}" class="border-2 p-2 rounded-xl font-num"><input id="a-to" type="date" value="${arch.to}" class="border-2 p-2 rounded-xl font-num"></div>` +
+      `<input id="a-pl" placeholder="Плавка (часть номера)" value="${esc(arch.pl)}" class="w-full border-2 p-2 rounded-xl font-num">` +
+      `<div class="space-y-1"><div class="text-xs text-gray-500 dark:text-slate-400">Смена:</div><div class="grid grid-cols-5 gap-1.5">${chip('letter', '', 'Все')}${BR.slice().sort().map(l => chip('letter', l, l)).join('')}</div></div>` +
+      `<div class="space-y-1"><div class="text-xs text-gray-500 dark:text-slate-400">Время:</div><div class="grid grid-cols-3 gap-1.5">${chip('type', '', 'Все')}${chip('type', 'D', '☀️ День')}${chip('type', 'N', '🌙 Ночь')}</div></div>` +
+      `<div class="flex gap-2"><select id="a-sort" class="flex-1 border-2 p-2 rounded-xl font-num"><option value="date">Сортировка: по дате</option><option value="total">по количеству подано</option><option value="pct">по % брака</option></select></div>` +
+      `${mb('aload', 'Показать', 'bg-blue-600 text-white')}</div><div id="a-res" class="space-y-3"></div>`;
+    if ($('a-sort')) $('a-sort').value = arch.sort;
+  } else {
+    if ($('a-from') && $('a-from').value !== arch.from && document.activeElement !== $('a-from')) $('a-from').value = arch.from;
+    if ($('a-to') && $('a-to').value !== arch.to && document.activeElement !== $('a-to')) $('a-to').value = arch.to;
+    if ($('a-pl') && $('a-pl').value !== arch.pl && document.activeElement !== $('a-pl')) $('a-pl').value = arch.pl;
+    if ($('a-sort') && $('a-sort').value !== arch.sort) $('a-sort').value = arch.sort;
+    updArchChips();
+  }
+  rArchResults();
 }
+
 async function archOpen(id, d, t) {
-  const [a, b] = await Promise.all([db.from('pipes').select('*, sortaments(plavka,diameter,wall,grade,tol,special)').eq('shift_id', id).order('seq'), 0]);
+  const a = await db.from('pipes').select('*, sortaments(plavka,diameter,wall,grade,tol,special)').eq('shift_id', id).order('seq');
   if (a.error) return toast(a.error.message);
-  arch.det = { sh: { id, shift_date: d, shift_type: t }, rows: a.data.map((p, i) => Object.assign(p, { seq: i + 1 })) }; arch.q = ''; rArch();
+  arch.det = { sh: { id, shift_date: d, shift_type: t }, rows: (a.data || []).map((p, i) => Object.assign(p, { seq: i + 1 })) }; arch.q = ''; rArch();
 }
+
 function rArchDet(v) {
   const { sh, rows } = arch.det, q = arch.q.toUpperCase();
-  const f = rows.filter(p => !q || p.pipe_number.includes(q) || [p.uzk_by, p.added_by, p.mpd1_by, p.mpd2_by].some(x => x && x.toUpperCase().includes(q)));
+  const f = rows.filter(p => !q || String(p.pipe_number || '').toUpperCase().includes(q) || [p.uzk_by, p.added_by, p.mpd1_by, p.mpd2_by].some(x => x && x.toUpperCase().includes(q)));
   const mr = (n, p) => `<div>МПД ${n}: <b>${esc(mLab(p['mpd' + n + '_val']))}</b> <span class="text-gray-500 dark:text-slate-400">— ${esc(p['mpd' + n + '_by'] || '—')} ${hhmm(p['mpd' + n + '_at'])}</span></div>`;
   v.innerHTML = `<div class="flex gap-2">${mb('aback', '‹ Назад', 'bg-gray-300 dark:bg-slate-700 text-gray-800 dark:text-slate-200 !py-2 !text-base')}${mb('ashare', 'Отчёт', 'bg-blue-600 text-white !py-2 !text-base')}${mb('ashareimg', '📷', 'bg-emerald-700 text-white !py-2 !text-base')}${role() === 'admin' ? mb('admshift', '🗑', 'bg-red-600 text-white !py-2 !text-base') : ''}</div><div class="font-bold px-1">${sTitle(sh)}</div>
     <input id="a-q" placeholder="Поиск: номер трубы или имя" value="${esc(arch.q)}" class="w-full border-2 p-2 rounded-xl font-num">` +
     f.map(p => { const s = p.sortaments || {}, sd = sNormDec(s.diameter), sw = sNormDec(s.wall), szTxt = (sd || sw) ? `${sd}×${sw}` : ''; return `<div class="bg-white rounded-xl p-3 shadow-sm border border-slate-200/80 dark:border-slate-800 text-sm"><div class="flex justify-between"><b class="font-num text-base">${p.seq}. ${esc(p.pipe_number)}${isTempPipe(p) ? ' <span class="text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 font-bold">б/н</span>' : ''}</b><span class="text-gray-500 dark:text-slate-400 font-num">${esc((p.plavka || s.plavka) ? 'пл. ' + (p.plavka || s.plavka) : '')}${p.party ? ' п.' + esc(p.party) : ''}${p.kind ? ' · ' + ({ rep: 'повтор', probe: 'проба', repm: 'повтор МПД' }[p.kind]) : ''} ${esc(szTxt)}</span></div>
       <div>УЗК: <b>${esc(uLab(p))}</b>${p.uzk_minus != null ? ' · <b>' + esc(isOtk() ? 'S-' : 'S- ' + p.uzk_minus) + '</b>' : ''} <span class="text-gray-500 dark:text-slate-400">— ${esc(p.uzk_by || p.added_by || '—')} ${hhmm(p.uzk_at)}</span></div>${mr(1, p)}${mr(2, p)}</div>`; }).join('');
 }
-document.addEventListener('input', e => { if (e.target.id === 'a-q') { arch.q = e.target.value; const pos = e.target.selectionStart; rArchDet($('v-arch')); const n = $('a-q'); n.focus(); n.setSelectionRange(pos, pos); } });
 
+document.addEventListener('input', e => {
+  if (e.target.id === 'a-q') {
+    arch.q = e.target.value;
+    const pos = e.target.selectionStart;
+    rArchDet($('v-arch'));
+    const n = $('a-q');
+    if (n) { n.focus(); n.setSelectionRange(pos, pos); }
+  }
+});
+
+document.addEventListener('change', e => {
+  if (e.target.id === 'a-sort') {
+    arch.sort = e.target.value;
+    rArchResults();
+  }
+});
